@@ -7,3 +7,6 @@ data/
 spike/.env
 spike/out/
 auth/
+
+# Raw spike captures hold real gamertags and XUIDs. Scrub before committing any.
+test/fixtures/

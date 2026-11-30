@@ -35,6 +35,7 @@ The human "test player" in S2/S3/S4/S5 is a real Minecraft client (a phone, cons
 
 | Script | Step | Command |
 |---|---|---|
+| `s0-find-realm.js` | S0 (helper) | `node spike/s0-find-realm.js --as owner` (or `--as observer` to look up the invite code without accepting it) |
 | `s1-join.js` | S1 | `node spike/s1-join.js --backend werift --minutes 30` |
 | `s2s3-observe.js` | S2, S3, S7 | `node spike/s2s3-observe.js --minutes 10 --say "hello from the bot" --count-as owner` |
 | `s4-remove.js` | S4 | `node spike/s4-remove.js --as observer --xuid <xuid>` (dry), add `--really` to act |
@@ -45,11 +46,14 @@ Common flags: `--as observer|owner|test`, `--realm <id>` (overrides `REALM_ID`),
 
 ## What Howard does at each step (H)
 
+### S0 (find REALM_ID)
+S4, S5a and S6 need `REALM_ID`. Run `node spike/s0-find-realm.js --as owner`, sign in as the Realm owner, and copy the `REALM_ID=` line for the ViceCraft Realm into `spike/.env`. It only reads; it never accepts an invite or changes the Realm.
+
 ### S1 (run on the production server, not only a laptop)
 1. (H) Create a free secondary Microsoft account for the bot. Do not buy Minecraft for it yet; record whether it can join without ownership.
 2. (H) Invite it to the Realm (Realm settings, invite link or Xbox friend invite) and copy the invite code into `REALM_INVITE_CODE`. Set `REALM_ID` too.
 3. Run `node spike/s1-join.js --backend werift --minutes 30`. Complete the device-code login. If it fails, retry with `--backend wrtc`; that needs `npm i @roamhq/wrtc` into a scratch location (do not edit `package.json`; ask first).
-4. (H) About 10 minutes in, cut the network for ~30 seconds (Wi-Fi off, or `sudo ifconfig` down). Watch for `reconnect_wait`, then a new `spawn`.
+4. (H) Reconnect test: run a second S1 on your Mac (not the server) and, about 10 minutes in, turn Wi-Fi off for ~30 seconds. Watch for `reconnect_wait`, then a new `spawn`. Never take a network interface down on the server over SSH: it cuts off your own session.
 5. Ctrl-C at the end for the summary. Record: working backend, join and spawn ms, memory trend, whether Minecraft ownership was needed, and whether the bot used a player slot (see S7).
 
 ### S2 and S3
