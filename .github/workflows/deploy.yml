@@ -1,0 +1,33 @@
+# Deploy to the server over SSH (spec section 9).
+# Manual only until the live path is confirmed (input I5). Before the first
+# run, check that DEPLOY_PATH is the real live directory: a wrong path caused a
+# weeks-long silent failure on the Vice Verify Bot.
+name: Deploy
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            cd "${{ secrets.DEPLOY_PATH }}"
+            test -f index.js
+            git pull --ff-only
+            # Node 24+ is required. Uses nvm if present; the server's Node version is unconfirmed (I5).
+            if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; nvm use 24 >/dev/null; fi
+            node -v | grep -q '^v2[4-9]'
+            # raknet-native (unused: Realms join over NetherNet) needs CMake to build, so
+            # install scripts are skipped and only better-sqlite3 is rebuilt. TMPDIR avoids the
+            # server's noexec /tmp.
+            TMPDIR="$HOME/tmp" npm ci --ignore-scripts
+            TMPDIR="$HOME/tmp" npm rebuild better-sqlite3
+            npm test
+            pm2 restart vicecraft-bot --update-env
