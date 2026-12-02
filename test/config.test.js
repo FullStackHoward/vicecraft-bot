@@ -109,3 +109,11 @@ test('error messages name the offending setting', () => {
   assert.throws(() => load({ ROSTER_POLL_SECONDS: 'soon' }), /ROSTER_POLL_SECONDS/)
   assert.throws(() => load({ BOT_MODE: 'maybe' }), /BOT_MODE/)
 })
+
+test('PLAYERLIST_CHANNEL_ID defaults to null, accepts a snowflake, rejects junk', () => {
+  assert.equal(load().playerlistChannelId, null)
+  assert.equal(load({ PLAYERLIST_CHANNEL_ID: '' }).playerlistChannelId, null)
+  assert.equal(load({ PLAYERLIST_CHANNEL_ID: '444444444444444444' }).playerlistChannelId, '444444444444444444')
+  assert.throws(() => load({ PLAYERLIST_CHANNEL_ID: 'not-an-id' }), /PLAYERLIST_CHANNEL_ID/)
+  assert.throws(() => load({ PLAYERLIST_CHANNEL_ID: '123' }), /PLAYERLIST_CHANNEL_ID/)
+})

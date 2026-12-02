@@ -13,9 +13,11 @@ const { openDb } = require('./lib/core/db')
 const { createRoster } = require('./lib/core/roster')
 const { createFeed } = require('./lib/core/feed')
 const { createBridge } = require('./lib/core/bridge')
+const { createActivity } = require('./lib/core/activity')
 const { createStaffLog } = require('./lib/discord/staff')
 const { createAnnouncer } = require('./lib/discord/announcer')
 const { createFeedPublisher } = require('./lib/discord/feedPublisher')
+const { createPlayerList } = require('./lib/discord/playerlist')
 const { buildCommands, createCommandHandler } = require('./lib/discord/commands')
 const { NO_MENTIONS } = require('./lib/discord/format')
 const { makeAuthflow } = require('./lib/realm/auth')
@@ -63,7 +65,19 @@ async function main () {
     onlineCount: () => roster.size,
   })
 
-  const bridge = createBridge({ db, roster, announcer, staff, source })
+  // Sessions a crash left open are closed at the last heartbeat, so downtime
+  // never counts as playtime. The heartbeat is written every minute.
+  const activity = createActivity({ db, roster })
+  activity.recoverAfterCrash()
+  activity.heartbeat()
+  const heartbeat = setInterval(() => activity.heartbeat(), 60_000)
+  heartbeat.unref()
+
+  let playerList = null
+  const bridge = createBridge({ db, roster, announcer, staff, source, onChange: () => playerList?.changed() })
+  if (cfg.playerlistChannelId) {
+    playerList = createPlayerList({ db, getChannel: channelGetter(cfg.playerlistChannelId), roster, isConnected: bridge.connected, staff })
+  }
 
   source.on('down', ({ reason } = {}) => console.warn('[realm] down:', reason))
 
@@ -74,7 +88,7 @@ async function main () {
     : null
 
   const commands = createCommandHandler({
-    cfg, db, roster, feed, feedPublisher, staff,
+    cfg, db, roster, activity, feed, feedPublisher, staff,
     mode: cfg.botMode,
     realm: { connected: bridge.connected, connectedAt: bridge.connectedAt },
   })
@@ -92,7 +106,7 @@ async function main () {
         staff.alert(`Registering commands in guild ${guildId} failed: ${err.message}`)
       }
     }
-    staff.log(`ViceCraft Bot started. Mode ${cfg.botMode === 'rest' ? 'B (REST polling)' : 'A (observer)'}, feed ${feed ? 'on' : 'off'}.`)
+    staff.log(`ViceCraft Bot started. Mode ${cfg.botMode === 'rest' ? 'B (REST polling)' : 'A (observer)'}, feed ${feed ? 'on' : 'off'}, live player list ${playerList ? 'on' : 'off'}.`)
 
     try {
       source.start()
@@ -100,12 +114,16 @@ async function main () {
       staff.alert(`Realm connection could not start: ${err.message}`)
     }
     feed?.start()
+    playerList?.start()
   })
 
   const shutdown = async signal => {
     console.log(`[bot] ${signal}, shutting down`)
     feed?.stop()
+    playerList?.stop()
+    clearInterval(heartbeat)
     try { source.stop() } catch {}
+    db.q.closeAllSessions.run(Date.now())
     await client.destroy().catch(() => {})
     db.close()
     process.exit(0)

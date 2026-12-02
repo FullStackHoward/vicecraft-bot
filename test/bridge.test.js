@@ -7,7 +7,7 @@ const { createRoster } = require('../lib/core/roster')
 const { createBridge } = require('../lib/core/bridge')
 const { makeCfg, makeClock, makeTimers, makeStaff, flush } = require('./helpers')
 
-function setup (env = {}) {
+function setup (env = {}, onChange) {
   const clock = makeClock()
   const timers = makeTimers(clock)
   const db = openDb(':memory:', { now: clock.now })
@@ -21,7 +21,7 @@ function setup (env = {}) {
     reset: () => { calls.reset++ },
   }
   const source = new EventEmitter()
-  const bridge = createBridge({ db, roster, announcer, staff, source, now: clock.now, timers })
+  const bridge = createBridge({ db, roster, announcer, staff, source, onChange, now: clock.now, timers })
   return { clock, timers, db, staff, source, roster, calls, bridge }
 }
 const P = (xuid, gamertag) => ({ xuid, gamertag, platform: 1 })
@@ -122,4 +122,60 @@ test('Mode A: the baseline records players already online (seen + open sessions)
   assert.equal(c.db.q.getSeen.get('2').gamertag, 'Bravo')
   const open = c.db.raw.prepare('SELECT xuid FROM sessions WHERE left_at IS NULL ORDER BY xuid').all().map(r => r.xuid)
   assert.deepEqual(open, ['1', '2'])
+})
+
+test('onChange runs after a join and after a leave (Mode B)', () => {
+  let n = 0
+  const c = setup({}, () => { n++ })
+  c.source.emit('poll', { online: [P('1', 'Alpha')], realm: {}, baseline: true })
+  const afterBaseline = n
+  c.source.emit('poll', { online: [P('1', 'Alpha'), P('2', 'Bravo')], realm: {} })
+  assert.equal(n, afterBaseline + 1)
+  c.source.emit('poll', { online: [P('1', 'Alpha')], realm: {} })
+  assert.equal(n, afterBaseline + 2)
+})
+
+test('onChange runs after a join and after a leave (Mode A)', () => {
+  let n = 0
+  const c = setup({}, () => { n++ })
+  c.source.emit('baseline'); c.source.emit('ready')
+  const base = n
+  c.source.emit('add', { xuid: '3', gamertag: 'Charlie', uuid: 'u3' })
+  assert.equal(n, base + 1)
+  c.source.emit('remove', { uuid: 'u3' })
+  assert.equal(n, base + 2)
+})
+
+test('onChange runs after a baseline finishes, with the roster already filled', () => {
+  const seenSizes = []
+  let c
+  c = setup({}, () => { seenSizes.push(c.roster.size) })
+  c.source.emit('baseline')
+  c.source.emit('add', { xuid: '1', gamertag: 'Alpha', uuid: 'u1' })
+  assert.equal(seenSizes.length, 0)
+  c.source.emit('ready')
+  assert.deepEqual(seenSizes, [1])
+})
+
+test('onChange runs after the Realm goes down, with the roster already cleared', () => {
+  const sizes = []
+  let c
+  c = setup({}, () => { sizes.push([c.roster.size, c.bridge.connected()]) })
+  c.source.emit('baseline'); c.source.emit('add', { xuid: '1', gamertag: 'Alpha', uuid: 'u1' }); c.source.emit('ready')
+  sizes.length = 0
+  c.source.emit('down', { reason: 'lost' })
+  assert.deepEqual(sizes, [[0, false]])
+})
+
+test('a throwing onChange alerts staff instead of breaking the bridge', () => {
+  const c = setup({}, () => { throw new Error('listener exploded') })
+  c.source.emit('baseline'); c.source.emit('ready')
+  assert.equal(c.bridge.connected(), true)
+  assert.ok(c.staff.alerts.some(a => /listener exploded/.test(a)))
+  c.source.emit('add', { xuid: '3', gamertag: 'Charlie', uuid: 'u3' })
+  assert.deepEqual(c.calls.join, [{ xuid: '3', quiet: false }])
+  assert.equal(c.db.q.getSeen.get('3').gamertag, 'Charlie')
+  c.source.emit('down', { reason: 'x' })
+  assert.equal(c.bridge.connected(), false)
+  assert.equal(c.calls.reset, 1)
 })
