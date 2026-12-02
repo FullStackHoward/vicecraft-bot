@@ -10,3 +10,4 @@ auth/
 
 # Raw spike captures hold real gamertags and XUIDs. Scrub before committing any.
 test/fixtures/
+.DS_Store

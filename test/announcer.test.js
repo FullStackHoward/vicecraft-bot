@@ -5,12 +5,12 @@ const { createAnnouncer } = require('../lib/discord/announcer')
 const { formatJoinLine, sanitizeName } = require('../lib/discord/format')
 const { makeCfg, makeClock, makeTimers, assertNoMentions, HOSTILE } = require('./helpers')
 
-function setup (env = {}, { known = () => true, online = () => 3 } = {}) {
+function setup (env = {}, { online = () => 3 } = {}) {
   const clock = makeClock()
   const timers = makeTimers(clock)
   const sent = []
   const cfg = makeCfg(env)
-  const announcer = createAnnouncer({ cfg, send: async p => { sent.push(p) }, isKnown: known, onlineCount: online, timers })
+  const announcer = createAnnouncer({ cfg, send: async p => { sent.push(p) }, onlineCount: online, timers })
   return { announcer, sent, timers, clock }
 }
 const P = (xuid, gamertag) => ({ xuid, gamertag })
@@ -59,38 +59,6 @@ test('check 7: quiet rejoins are not announced', async () => {
   assert.equal(text(sent[0]), 'Bravo joined the Realm')
 })
 
-test('ANNOUNCE_UNLINKED=false holds an unlinked player, then announces on linked()', async () => {
-  const { announcer, sent, timers } = setup({ ANNOUNCE_UNLINKED: 'false' }, { known: () => false })
-  announcer.join(P('1', 'Alpha'))
-  await timers.advance(10_000)
-  assert.equal(sent.length, 0)
-  announcer.linked('1')
-  await timers.advance(3000)
-  assert.equal(sent.length, 1)
-  assert.equal(text(sent[0]), 'Alpha joined the Realm')
-  // Linking again does not announce twice.
-  announcer.linked('1')
-  await timers.advance(3000)
-  assert.equal(sent.length, 1)
-})
-
-test('ANNOUNCE_UNLINKED=false still announces known players at once', async () => {
-  const { announcer, sent, timers } = setup({ ANNOUNCE_UNLINKED: 'false' }, { known: x => x === '2' })
-  announcer.join(P('1', 'Stranger'))
-  announcer.join(P('2', 'Member'))
-  await timers.advance(3000)
-  assert.equal(text(sent[0]), 'Member joined the Realm')
-})
-
-test('a held player who leaves is never announced by a later linked()', async () => {
-  const { announcer, sent, timers } = setup({ ANNOUNCE_UNLINKED: 'false' }, { known: () => false })
-  announcer.join(P('1', 'Alpha'))
-  announcer.leave(P('1', 'Alpha'))
-  announcer.linked('1')
-  await timers.advance(5000)
-  assert.equal(sent.length, 0)
-})
-
 test('leaves are off by default and send only when ANNOUNCE_LEAVES=true', async () => {
   let s = setup()
   await s.announcer.leave(P('1', 'Alpha'))
@@ -110,7 +78,7 @@ test('a player who leaves inside the batch window is dropped from the batch', as
   assert.equal(text(sent[0]), 'Bravo joined the Realm')
 })
 
-test('reset() discards the batch and held players', async () => {
+test('reset() discards the batch', async () => {
   const { announcer, sent, timers } = setup()
   announcer.join(P('1', 'Alpha'))
   announcer.reset()
@@ -119,7 +87,7 @@ test('reset() discards the batch and held players', async () => {
 })
 
 test('hostile gamertags never put a mention in any payload', async () => {
-  const { announcer, sent, timers } = setup({ ANNOUNCE_LEAVES: 'true', ANNOUNCE_UNLINKED: 'false' }, { known: () => true })
+  const { announcer, sent, timers } = setup({ ANNOUNCE_LEAVES: 'true' })
   HOSTILE.forEach((h, i) => announcer.join(P(String(i), h)))
   announcer.join(P('90', '@​everyone'))
   announcer.join(P('91', '<@&456>@everyone<#789>'))

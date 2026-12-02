@@ -2,17 +2,15 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { openDb } = require('../lib/core/db')
-const { createLinks } = require('../lib/core/links')
 const { createFeed, FeedAuthError } = require('../lib/core/feed')
 const { createFeedPublisher } = require('../lib/discord/feedPublisher')
-const { makeCfg, makeClock, makeMembership, makeStaff, makePublisher, assertNoMentions } = require('./helpers')
+const { makeCfg, makeClock, makeStaff, makePublisher, assertNoMentions } = require('./helpers')
 
-function setup (env = {}, { membership = makeMembership(), media } = {}) {
+function setup (env = {}, { media } = {}) {
   const clock = makeClock()
   const db = openDb(':memory:', { now: clock.now })
   const staff = makeStaff()
   const publisher = makePublisher()
-  const links = createLinks({ db, now: clock.now })
   const queue = []
   const source = {
     fetches: 0,
@@ -26,9 +24,9 @@ function setup (env = {}, { membership = makeMembership(), media } = {}) {
   }
   const fakeMedia = media ?? { calls: [], async fetchImage (url, opts) { fakeMedia.calls.push({ url, opts }); return { ok: true, buffer: Buffer.from('img'), filename: 'abc.png' } } }
   const cfg = makeCfg(env)
-  const make = () => createFeed({ db, cfg, source, links, membership, publisher, media: fakeMedia, staff, now: clock.now })
+  const make = () => createFeed({ db, cfg, source, publisher, media: fakeMedia, staff, now: clock.now })
   const feed = make()
-  return { clock, db, staff, publisher, links, source, queue, media: fakeMedia, cfg, feed, make, membership }
+  return { clock, db, staff, publisher, source, queue, media: fakeMedia, cfg, feed, make }
 }
 let seq = 0
 const item = (kind, over = {}) => ({ id: `i${++seq}`, at: 1_000 + seq, kind, text: `text ${seq}`, xuid: '10', gamertag: 'Steve', ...over })
@@ -83,7 +81,6 @@ test('13b: after a restart (new feed object, same db) nothing is reposted', asyn
   const c = setup()
   await primed(c)
   const it = item('milestone'); const post = item('member_post')
-  c.links.assign('d1', '10', 'Steve', null)
   c.queue.push({ items: [it, post], cursor: 'c1' })
   await c.feed.pollOnce()
   assert.equal(c.publisher.events.length, 1)
@@ -210,54 +207,15 @@ test('FeedAuthError pauses polling with a single alert', async () => {
   assert.equal(c.staff.alerts.length, 1)
 })
 
-test('13f: a member post from an unlinked author is skipped, logged to staff, not posted', async () => {
+test('13f: a member post is posted even when the author has no xuid at all', async () => {
   const c = setup()
   await primed(c)
-  const stranger = item('member_post', { xuid: '999', gamertag: 'Stranger' })
-  const noXuid = item('screenshot', { xuid: undefined })
-  c.queue.push({ items: [stranger, noXuid], cursor: 'c1' })
+  const anon = item('member_post', { xuid: undefined })
+  const stranger = item('screenshot', { xuid: '999', gamertag: 'Stranger' })
+  c.queue.push({ items: [anon, stranger], cursor: 'c1' })
   await c.feed.pollOnce()
-  assert.equal(c.publisher.members.length, 0)
-  assert.equal(rows(c.db, 'skipped_unlinked').length, 2)
-  assert.equal(c.staff.logs.length, 2)
-  assert.match(c.staff.logs[0], /unlinked author/)
-})
-
-test('13f: linked members and exempt authors are posted; a linked user who left Discord is not', async () => {
-  const membership = makeMembership({ gone: 'not_member' })
-  const c = setup({}, { membership })
-  await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
-  c.links.assign('gone', '11', 'Leaver', null)
-  c.db.q.addExempt.run('12', 'staff alt')
-  c.queue.push({ items: [item('member_post', { xuid: '10' }), item('member_post', { xuid: '11' }), item('member_post', { xuid: '12' })], cursor: 'c1' })
-  await c.feed.pollOnce()
-  assert.deepEqual(c.publisher.members.map(m => m.item.xuid).sort(), ['10', '12'])
-  assert.equal(rows(c.db, 'skipped_unlinked').length, 1)
-})
-
-test('13f: FEED_MEMBER_POSTS_REQUIRE_LINK=false posts strangers', async () => {
-  const c = setup({ FEED_MEMBER_POSTS_REQUIRE_LINK: 'false' })
-  await primed(c)
-  c.queue.push({ items: [item('member_post', { xuid: '999' })], cursor: 'c1' })
-  await c.feed.pollOnce()
-  assert.equal(c.publisher.members.length, 1)
-})
-
-test('13f: a membership check that cannot complete is retried next poll, not recorded', async () => {
-  const membership = makeMembership({ d1: 'unknown' })
-  const c = setup({}, { membership })
-  await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
-  const it = item('member_post', { xuid: '10' })
-  c.queue.push({ items: [it], cursor: 'c1' })
-  await c.feed.pollOnce()
-  assert.equal(c.publisher.members.length, 0)
-  assert.equal(c.db.q.feedSeen.get(it.id), undefined)
-  membership.map.d1 = 'member'
-  c.queue.push({ items: [it], cursor: 'c2' })
-  await c.feed.pollOnce()
-  assert.equal(c.publisher.members.length, 1)
+  assert.equal(c.publisher.members.length, 2)
+  assert.equal(rows(c.db, 'posted').length, 2)
 })
 
 test('13g: member text over the limit is cut; URLs and invites become [link removed]; markdown cannot form headings or hidden links', async () => {
@@ -305,7 +263,6 @@ test('13h: an image fetch failure still posts the text', async () => {
   const media = { async fetchImage () { return { ok: false, reason: 'bad magic bytes' } } }
   const c = setup({}, { media })
   await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
   c.queue.push({ items: [item('screenshot', { text: 'nice view', imageUrl: 'https://img.example/a' })], cursor: 'c1' })
   await c.feed.pollOnce()
   assert.equal(c.publisher.members.length, 1)
@@ -317,7 +274,6 @@ test('13h: an image fetch failure with no text records skipped_media and posts n
   const media = { async fetchImage () { return { ok: false, reason: 'too large' } } }
   const c = setup({}, { media })
   await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
   const it = item('screenshot', { text: '   ', imageUrl: 'https://img.example/a' })
   c.queue.push({ items: [it], cursor: 'c1' })
   await c.feed.pollOnce()
@@ -328,7 +284,6 @@ test('13h: an image fetch failure with no text records skipped_media and posts n
 test('13h: a good image is passed to the publisher with the configured fetch limits', async () => {
   const c = setup({ FEED_IMAGE_HOST_ALLOWLIST: 'Img.Example', FEED_MAX_IMAGE_BYTES: '1234' })
   await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
   c.queue.push({ items: [item('screenshot', { imageUrl: 'https://img.example/a' })], cursor: 'c1' })
   await c.feed.pollOnce()
   assert.equal(c.publisher.members[0].image.filename, 'abc.png')
@@ -364,7 +319,6 @@ test('13i: more than FEED_MAX_EVENTS_PER_HOUR events give one summary call per p
 test('13j: FEED_REVIEW_MEMBER_POSTS=true sends member posts to review, never to #minecraft', async () => {
   const c = setup({ FEED_REVIEW_MEMBER_POSTS: 'true' })
   await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
   const it = item('member_post')
   c.queue.push({ items: [it], cursor: 'c1' })
   await c.feed.pollOnce()
@@ -386,7 +340,6 @@ test('13j: realm events are unaffected by FEED_REVIEW_MEMBER_POSTS', async () =>
 test('FEED_KINDS filters kinds out and records them as skipped_kind', async () => {
   const c = setup({ FEED_KINDS: 'first_join' })
   await primed(c)
-  c.links.assign('d1', '10', 'Steve', null)
   const items = [item('first_join'), item('milestone'), item('member_post'), item('screenshot')]
   c.queue.push({ items, cursor: 'c1' })
   await c.feed.pollOnce()

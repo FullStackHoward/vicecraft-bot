@@ -1,6 +1,6 @@
 # Phase 0 spike findings
 
-Fill this in as the spike runs. Raw samples live in `test/fixtures/`; redacted logs in `spike/out/` (not committed). Spec reference: section 4 of `vice-realm-bot-spec.md`.
+Fill this in as the spike runs. S3 (chat) and S4 (removal) were dropped on 2026-12-02 along with player removal and account linking. Raw samples live in `test/fixtures/`; redacted logs in `spike/out/` (not committed). Spec reference: section 4 of `vice-realm-bot-spec.md`.
 
 Run details: date ______  Node version ______  host (prod server / dev PC) ______  bedrock-protocol 3.61.0  protocol version negotiated ______
 
@@ -21,23 +21,6 @@ Question: Is `xbox_user_id` filled in `player_list` add records for other player
 Result:
 Evidence (fixture file): `test/fixtures/realm/player_list-add.json`, `player_list-remove.json`, `connect-order.json`
 Baseline boundary (which records arrive before `start_game` / `spawn`):
-Decision impact:
-
-## S3: Does chat expose a trustworthy sender? (Mode A)
-Question: Is `xuid` filled in `text` packets, or does `source_name` match the roster username? Do join, leave and death messages arrive as `text` packets? Did the bot's own `--say` line appear?
-Result:
-Evidence (fixture file): `test/fixtures/realm/text-chat.json` (and `text-<type>.json`)
-Decision impact:
-
-## S4: Who can remove a player?
-Question: Which of these work: (a) observer as plain member, (b) observer as operator, (c) owner token, (d) in-game `/kick` by an operator observer? Does REMOVE kick a live player, what does the player see, and does the invite link still work afterward?
-(a) member: HTTP status / body: 
-(b) operator: 
-(c) owner: 
-(d) /kick: 
-Player experience and invite-link-after-removal: 
-Result:
-Evidence (fixture file): `spike/out/s4-remove-*.jsonl` (not committed); paste status lines here.
 Decision impact:
 
 ## S5a: Is the feed readable through the Realm's Xbox club?
@@ -76,7 +59,7 @@ Evidence (fixture file):
 Decision impact:
 
 ## S6: Does the REST read path work on Realms Pro?
-Question: Does `getRealm` succeed with an approved credential? What are `maxPlayers`, the `players` entry shape, the `online` values, and are names empty?
+Question: Which account can read the player list with `getRealm`: the observer as a plain member, the observer as operator, or only the owner? What are `maxPlayers`, the `players` entry shape, the `online` values, and are names empty?
 Result:
 Evidence (fixture file): `test/fixtures/realm/getRealm.json`
 Decision impact (also decides whether Mode B is possible):
@@ -90,8 +73,7 @@ Decision impact:
 
 ## Decision gate
 - D6 (which feed kinds to post; sets `FEED_KINDS`): 
-- D7 (credential model: observer only, observer as operator, or owner via REST wrapper): 
-- D12 (moderation defaults): 
+- REST_CREDENTIAL (Mode B only; observer or owner, and whether the observer must be an operator): 
 - D13 (run mode: A = in-game observer, B = REST only): 
 - `FEED_IMAGE_HOST_ALLOWLIST` value: 
 

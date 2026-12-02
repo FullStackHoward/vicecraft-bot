@@ -51,27 +51,6 @@ function makeTimers (clock) {
   }
 }
 
-function makeRest ({ failRemove = false } = {}) {
-  const calls = { remove: [], ban: [], unban: [], getRealm: 0 }
-  return {
-    calls,
-    async removePlayer (xuid) { calls.remove.push(String(xuid)); if (failRemove) throw new Error('rest down') },
-    async banPlayer (xuid) { calls.ban.push(String(xuid)) },
-    async unbanPlayer (xuid) { calls.unban.push(String(xuid)) },
-    async getRealm () { calls.getRealm++; return {} },
-  }
-}
-
-function makeMembership (map = {}, def = 'member') {
-  const m = {
-    map,
-    def,
-    calls: [],
-    async check (id) { m.calls.push(id); return m.map[id] ?? m.def },
-  }
-  return m
-}
-
 function makeStaff () {
   const s = {
     logs: [],
@@ -96,10 +75,6 @@ function makePublisher () {
   return p
 }
 
-function actionsOf (db, kind) {
-  return db.raw.prepare('SELECT * FROM actions WHERE kind = ?').all(kind)
-}
-
 const HOSTILE = ['@everyone', '@here', '<@123>', '<@!123>', '<@&456>', '<#789>']
 const FORBIDDEN = ['@everyone', '@here', '<@', '<@&', '<#']
 
@@ -108,4 +83,4 @@ function assertNoMentions (assert, value, label = '') {
   for (const bad of FORBIDDEN) assert.ok(!s.includes(bad), `${label} "${bad}" survived in ${s}`)
 }
 
-module.exports = { makeCfg, makeClock, makeTimers, makeRest, makeMembership, makeStaff, makePublisher, actionsOf, flush, HOSTILE, FORBIDDEN, assertNoMentions }
+module.exports = { makeCfg, makeClock, makeTimers, makeStaff, makePublisher, flush, HOSTILE, FORBIDDEN, assertNoMentions }
