@@ -8,6 +8,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 - **Join announcements:** when someone joins the Realm, #minecraft gets a line with their gamertag. Joins that land within a few seconds of each other share one line. Players who rejoin within 2 minutes are not announced again. Leave messages are off by default (`ANNOUNCE_LEAVES`).
 - **Live player list** (optional): one message in a channel you choose, edited in place, showing who is on and how long ago each player joined.
 - **Realm Events feed** (`FEED_SOURCE=club-feed`): Realm Events from Realms Stories are posted into #minecraft in the bot's own words, for example "A new player joined the Realm for the first time." or "A player found their first diamond! 💎". They come from the Realm's Xbox club feed (spike S5a). No player is named, because the feed's author isn't always the player the event is about. Member text posts and screenshots weren't in that feed, so they aren't reposted. If an item of another kind ever shows up, the staff log notes it once.
+- **Realm post:** a pinned "Want to Join our Minecraft Realm?" message with the invite link, in the channel set in Django admin. It is edited in place when the link changes and posted again at the bottom of the channel once a day (18:00 Eastern). Moved from the Vice Verify Bot on 2026-12-03. See [Realm post](#realm-post).
 
 **Commands for everyone**
 - `/mc online`: who is on the Realm right now.
@@ -17,7 +18,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 **Staff tools**
 - `/mc status`: connection mode, Realm connection, uptime, database health, and whether the feed is on.
 - `/mc feed`: feed poller status.
-- **Staff log channel:** a startup message, plus alerts when the Realm is out of sight for more than 5 minutes, the feed keeps failing, the player list can't be posted, or a command errors.
+- **Staff log channel:** a startup message, plus alerts when the Realm is out of sight for more than 5 minutes, the feed keeps failing, the player list can't be posted, the Realm post can't be posted, pinned or configured, api.vicers.net is unreachable for over an hour, or a command errors.
 - **Feed review** (optional): with `FEED_REVIEW_MEMBER_POSTS=true`, member posts wait in the staff log for Approve or Reject.
 
 **How it reads the Realm**
@@ -29,6 +30,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 - Never pings anyone: every message blocks @everyone, @here, role and user mentions.
 - Gamertags and member text are sanitized before posting. Images come only from allowed hosts and are size-limited.
 - Only the non-privileged `Guilds` gateway intent is used.
+- The only Discord messages it deletes are its own: its previous Realm post and its own "pinned a message" notices.
 
 ## Not in scope
 
@@ -67,7 +69,7 @@ npm start
 
 Fill in `.env`, never `.env.example`. `.env.example` is the committed template in a public repo. `.env` is git-ignored and holds the bot token. The minimum is `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `GUILD_ID` (the Vice Gamers server id), `MINECRAFT_CHANNEL_ID`, `STAFF_LOG_CHANNEL_ID`, `DB_PATH`, and, for Mode B, `BOT_MODE=rest` and `REALM_ID`.
 
-**Discord application:** Guild Install only, Public Bot off, all privileged intents off. Invite the bot to Vice Gamers with the `bot` and `applications.commands` scopes and permissions 117760: View Channels, Send Messages, Embed Links, Attach Files and Read Message History.
+**Discord application:** Guild Install only, Public Bot off, all privileged intents off. Invite the bot to Vice Gamers with the `bot` and `applications.commands` scopes and permissions 117760: View Channels, Send Messages, Embed Links, Attach Files and Read Message History. For the [Realm post](#realm-post), also give it Manage Messages in that one channel, so it can pin.
 
 **Why `--ignore-scripts`:** `bedrock-protocol` depends on `raknet-native`, a native RakNet addon that needs CMake to build. Realms now join over NetherNet, so the bot never loads it, and skipping install scripts avoids the build. `better-sqlite3` is then rebuilt on its own.
 
@@ -89,8 +91,10 @@ The result goes to `build/Release/`, which `better-sqlite3` loads ahead of its p
 ```
 index.js                 boot and wiring
 lib/config.js            .env parsing and validation
+lib/botConfig.js         reads the Realm post settings from Django admin (api.vicers.net/api/bot-config/)
+lib/realmPost/           Realm post words and decisions (pure)
 lib/core/                db, roster, activity (playtime, last seen), feed pipeline, bridge
-lib/discord/             format (mention and markdown sanitizer), commands, announcer, live player list, staff log, feed publisher
+lib/discord/             format (mention and markdown sanitizer), commands, announcer, live player list, staff log, feed publisher, Realm post
 lib/realm/               auth, rest (one read-only Realms call), poller (Mode B), gamertags (Xbox XUID-to-gamertag lookup), session (Mode A stub)
 lib/feed/                source (picks FEED_SOURCE), clubFeed (Realm Events from the Xbox club feed), media (the only image downloader)
 spike/                   Phase 0 scripts, not deployed
@@ -123,6 +127,22 @@ FEED_KINDS=first_join,milestone
   - `NewMember` is posted as a first join, `First…Found` codes as milestones, and `RealmCreated` is skipped.
   - An unknown code is posted with a title built from the code, and the staff log names it once, so it can be added to the table.
 
+## Realm post
+
+One message telling people how to join the Realm, kept pinned. Admins manage it in Django admin under **Minecraft Realm posts** (the Vice Gamers row):
+
+| Field | Effect |
+|---|---|
+| Channel id | Where the post lives. Blank turns it off and leaves any existing post alone. Changing it posts in the new channel and removes the old post. |
+| Invite link | The `https://` Realm invite link. A new link edits the post in place. Blank (with the switch off) leaves the post as it is. |
+| Link not working | Swaps the link for "This link is not working right now. Admins will update it soon." Untick after pasting a new link. |
+
+- The bot reads these every 10 minutes, so changes reach Discord within about 10 minutes with no restart.
+- Once a day, between 18:00 and 21:59 Eastern (`REALM_POST_HOUR`, `REALM_POST_TZ`), the post is posted again at the bottom of the channel, pinned, and the old copy deleted. If it is already the newest message, nothing changes. If staff delete it, the next check posts it again.
+- Bad values in Django admin (a malformed channel id or a non-`https` link) never reach the channel: the bot keeps the last good value and tells staff.
+- If api.vicers.net is down, the bot keeps going on the last good copy, which is saved in the database. Staff are told after an hour, then at most every 6 hours.
+- Setup: put the Vice Verify Bot's `BOT_API_SECRET` in `.env` (empty turns the Realm post off) and give the bot **Manage Messages** in the post's channel so it can pin. Without it the post still goes up, unpinned, and the staff log says so.
+
 ## Safety checks
 
 Run these from the repo root. Each should print nothing except where noted.
@@ -130,17 +150,17 @@ Run these from the repo root. Each should print nothing except where noted.
 ```bash
 grep -rn "removePlayer\|banPlayer\|unbanPlayer\|inviteP\|deleteRealm\|resetRealm\|changeRealmState\|opRealmPlayer\|deopRealmPlayer\|close()\|open()" lib/realm/
 grep -rn -E "post\(|method: '(POST|PUT|DELETE)'" lib/feed/
-grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch"   # prints exactly three lines: lib/feed/clubFeed.js, lib/feed/media.js, lib/realm/gamertags.js
+grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch"   # prints exactly four lines: lib/botConfig.js, lib/feed/clubFeed.js, lib/feed/media.js, lib/realm/gamertags.js
 grep -rn "allowedMentions" lib/ index.js        # should print many lines: every send blocks mentions
 ```
 
-The first check covers the bot's promise to never change the Realm: `lib/realm/rest.js` is the only file that loads `prismarine-realms`, and it exposes `getRealm` and nothing else. The other three are acceptance checks 5a, 5b and 3 from spec section 13. In the third, `lib/feed/media.js` is the only image downloader, and `lib/feed/clubFeed.js` sends a single GET to `avty.xboxlive.com` (the club activity feed). `lib/realm/gamertags.js` sends one request type: a POST to Xbox's `profile.xboxlive.com/users/batch/profile/settings`, which reads gamertags and changes nothing.
+The first check covers the bot's promise to never change the Realm: `lib/realm/rest.js` is the only file that loads `prismarine-realms`, and it exposes `getRealm` and nothing else. The other three are acceptance checks 5a, 5b and 3 from spec section 13. In the third, `lib/feed/media.js` is the only image downloader, and `lib/feed/clubFeed.js` sends a single GET to `avty.xboxlive.com` (the club activity feed). `lib/realm/gamertags.js` sends one request type: a POST to Xbox's `profile.xboxlive.com/users/batch/profile/settings`, which reads gamertags and changes nothing. `lib/botConfig.js` sends a single GET to `api.vicers.net/api/bot-config/` for the Realm post settings.
 
 ## Differences from the spec
 
 - F2 (removal), account linking, the daily reconcile, and their settings, tables and commands are gone (see Not in scope).
 - One Discord server: `ALLOWED_GUILD_IDS` became `GUILD_ID`. The bot won't start if the old setting is still set or `GUILD_ID` holds a list.
-- Added beyond the spec: the live player list and `/mc lastseen` and `/mc playtime`.
+- Added beyond the spec: the live player list, `/mc lastseen` and `/mc playtime`, and the Realm post (moved from the Vice Verify Bot).
 - Players already online when the bot connects are recorded but not announced.
 - `REST_CREDENTIAL` picks which account reads the player list in Mode B (spike S6). Mode B gets gamertags from Xbox, because Realms returns none (S6b). `FEED_IMAGE_AUTH_HOSTS` lists image hosts that need the observer's token (S5d).
 - Member posts are reposted from any author, since only Realm members can post in Realms Stories. `FEED_REVIEW_MEMBER_POSTS=true` puts staff in the loop instead.
