@@ -60,9 +60,36 @@ Decision impact:
 
 ## S6: Does the REST read path work on Realms Pro?
 Question: Which account can read the player list with `getRealm`: the observer as a plain member, the observer as operator, or only the owner? What are `maxPlayers`, the `players` entry shape, the `online` values, and are names empty?
-Result:
+Result (2026-12-03, prod server, Node 24.23.0, run `--as observer` with one test player online): **passes for the observer as a plain member.** No operator rights were needed.
+- `maxPlayers` is 50. `players` is an array holding every Realm member (4 at the time), not only the ones online. The owner and the observer account are both in it.
+- Each entry has these keys: `uuid`, `name`, `operator`, `accepted`, `online`, `permission`, `stories`, `lastLogin`, `role`.
+  - `uuid` is a 16-digit string: the XUID.
+  - `online` is a real boolean. The test player was `true`; everyone else, including the observer (not connected in-game), was `false`.
+  - `permission` is `MEMBER` or `OPERATOR`, and `role` is `Player` or `Owner`. The owner entry is `OPERATOR` / `Owner`.
+  - `lastLogin` is a number, and `stories` is a boolean.
+- **`name` is `null` for every entry.** The bot can't get gamertags from this call.
+- At the Realm level, `owner` (the owner's name) is missing, but `ownerUUID` (the owner's XUID) is set. `clubId` is set (needed for S5a).
+
 Evidence (fixture file): `test/fixtures/realm/getRealm.json`
-Decision impact (also decides whether Mode B is possible):
+Decision impact (also decides whether Mode B is possible): Mode B is possible with `REST_CREDENTIAL=observer`. But with names null, join announcements would say "Someone", the player list would say "Unknown", and `/mc lastseen` and `/mc playtime` couldn't match a gamertag. Mode B needs an XUID-to-gamertag lookup before it is useful (see S6b).
+
+More from repeated runs, same day:
+- `lastLogin` is in **seconds**, not milliseconds. For a connected player it keeps moving forward, to within seconds of each request, so it acts as a heartbeat. Offline players keep their real last-join time.
+- The order of `players` changes between responses. Match players by `uuid`, never by position.
+
+## S6b: Can the observer turn XUIDs into gamertags? (Mode B)
+Question: S6 returns `name: null`. Can the observer's Xbox token look up gamertags for the Realm's XUIDs?
+Script: `node spike/s6b-gamertags.js --as observer` (read-only: one `getRealm`, one profile lookup).
+Result (2026-12-03, prod server): **works.**
+- Request: `POST https://profile.xboxlive.com/users/batch/profile/settings` with headers `Authorization: XBL3.0 x=<userHash>;<XSTS>` (from `getXboxToken('http://xboxlive.com')`) and `x-xbl-contract-version: 2`. Body: `{ userIds: [<xuid>, ...], settings: ["Gamertag", "ModernGamertag", "ModernGamertagSuffix", "UniqueModernGamertag"] }`.
+- Response: HTTP 200 in about 290 ms for 4 XUIDs, as `{ profileUsers: [{ id, hostId, settings: [{ id, value }], isSponsoredUser }] }`.
+  - All 4 XUIDs came back. Each `id` is the XUID as a string, matching the request.
+  - `Gamertag` was set for all 4, and `ModernGamertag` was the same as `Gamertag` for all 4.
+  - No rate-limit headers were returned.
+- The observer reading its own Realm's members is enough; no operator rights were needed.
+
+Evidence (fixture file): `test/fixtures/xbox/profile-settings.json`
+Decision impact: Mode B can show real gamertags. The bot should look up XUIDs it hasn't seen (or hasn't refreshed in a while), in batches, and cache the gamertag in `roster_seen`. A failed lookup must not block the join announcement; fall back to the last cached name.
 
 ## S7: Slot cost (Mode A)
 Question: Compare the Realm's online count with and without the observer connected. Does the bot use 1 slot or 0?
@@ -73,7 +100,7 @@ Decision impact:
 
 ## Decision gate
 - D6 (which feed kinds to post; sets `FEED_KINDS`): 
-- REST_CREDENTIAL (Mode B only; observer or owner, and whether the observer must be an operator): 
+- REST_CREDENTIAL (Mode B only; observer or owner, and whether the observer must be an operator): `observer`, as a plain member, with no operator rights needed (S6, 2026-12-03).
 - D13 (run mode: A = in-game observer, B = REST only): 
 - `FEED_IMAGE_HOST_ALLOWLIST` value: 
 

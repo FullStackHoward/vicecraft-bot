@@ -40,6 +40,7 @@ The human "test player" in S2 and S5 is a real Minecraft client (a phone, consol
 | `s2s3-observe.js` | S2, S7 (its chat logging was for S3, now unused) | `node spike/s2s3-observe.js --minutes 10 --count-as owner` |
 | `s5a-club-feed.js` | S5a | `node spike/s5a-club-feed.js --as owner --feed-as observer --items 20` |
 | `s6-getrealm.js` | S6 | `node spike/s6-getrealm.js --as observer` |
+| `s6b-gamertags.js` | S6b | `node spike/s6b-gamertags.js --as observer` |
 
 Common flags: `--as observer|owner|test`, `--realm <id>` (overrides `REALM_ID`), `--backend werift|wrtc|auto`, `--version 1.26.60`. The default protocol version is the library's `1.26.60`; no discovery happens for Realms, which use NetherNet services signalling.
 
