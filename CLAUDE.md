@@ -159,5 +159,6 @@ Full spike instructions are in [spike/README.md](spike/README.md). The Mac paths
   - The S5a rerun with a test screenshot showed that the club feed carries only a post's caption, with no image.
   - Screenshots would need S5b (Minecraft's own Stories service).
   - Howard decided on 2026-12-03 to leave the feed on Realm Events only. Don't build caption-only member posts or S5b unless he asks.
+  - `mapItem` skips those caption posts quietly (System `TextPost`, no locator, no Realm Event sentence). Other odd shapes are still logged to staff.
 
 Build them only from real spike captures written to `docs/spike-findings.md` and `test/fixtures/`, never from guesses about the Realms or Xbox APIs. When adding code, keep `npm test` passing and send every Discord message with `allowedMentions: NO_MENTIONS` (from `lib/discord/format.js`).

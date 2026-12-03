@@ -42,7 +42,7 @@ Result: **Partly works.** The club feed is readable with the observer's token an
 - The post is also `activityItemType: "TextPost"`, `contentType: "System"` and `hasUgc: true`, exactly like a Realm Event. Its `itemText`, `description` and `ugcCaption` are the caption, and `shortDescription` is "said this".
 - It is credited to the account that posted it (one sample).
 - It has **no `postContentLocators`**, and no image URL anywhere; the only URLs are the gamer picture and the club picture. So a post can be told from a Realm Event only by having no locator and no Realm Event sentence. The only id it has is `feedItemId`.
-- The live bot (club-feed) skipped it and logged its shape once to staff, as designed.
+- The live bot (club-feed) skipped it and logged its shape to staff, once per restart, because it has no locator to dedupe on. Since the feed stays on Realm Events only, the bot now skips these posts quietly: a System `TextPost` with no locator and no Realm Event sentence.
 
 Evidence (fixture file): `test/fixtures/feed/clubhub.json`, `feed-page1.json`, `item-textpost.json`, `summary.json` (rerun); `test/fixtures/feed-run1/` (first run)
 Decision impact: `club-feed` can be built for the `first_join` and `milestone` kinds. Map the event code to a sentence the bot writes itself; never repost Xbox's text. **Screenshots are not available from the club feed** (rerun above); they would need S5b (Minecraft's own Stories service). A member post's caption is there, but without its picture. Poll every 5–15 minutes, not every 60 seconds (the server suggests 900 s).
