@@ -1,33 +1,88 @@
-# Deploy to the server over SSH (spec section 9).
-# Manual only until the live path is confirmed (input I5). Before the first
-# run, check that DEPLOY_PATH is the real live directory: a wrong path caused a
-# weeks-long silent failure on the Vice Verify Bot.
-name: Deploy
+# Deploys ViceCraft Bot to the server on every push to main (or by hand).
+# Tests run on GitHub first; the server pulls, reinstalls only when the
+# lockfile changed, tests again and restarts only the vicecraft-bot PM2 process.
+name: Deploy ViceCraft Bot
+
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
+concurrency:
+  group: deploy-vicecraft-bot
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
     steps:
-      - uses: appleboy/ssh-action@v1
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          node-version-file: .nvmrc
+          cache: npm
+
+      # raknet-native (unused: Realms join over NetherNet) needs CMake to build,
+      # so install scripts are skipped. better-sqlite3's prebuilt binary works on
+      # the runner's glibc.
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
           script_stop: true
           script: |
             set -e
-            cd "${{ secrets.DEPLOY_PATH }}"
+            cd "$HOME/apps/vicecraft-bot"
             test -f index.js
-            git pull --ff-only
-            # Node 24+ is required. Uses nvm if present; the server's Node version is unconfirmed (I5).
-            if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; nvm use 24 >/dev/null; fi
+
+            # Find pm2 before nvm changes PATH. nvm's default alias stays `system`
+            # on purpose so the other PM2 bots keep their Node; only this shell uses 24.
+            PM2="$(command -v pm2 || true)"
+            . "$HOME/.nvm/nvm.sh"
+            nvm use 24 >/dev/null
             node -v | grep -q '^v2[4-9]'
-            # raknet-native (unused: Realms join over NetherNet) needs CMake to build, so
-            # install scripts are skipped and only better-sqlite3 is rebuilt. TMPDIR avoids the
-            # server's noexec /tmp.
-            TMPDIR="$HOME/tmp" npm ci --ignore-scripts
-            TMPDIR="$HOME/tmp" npm rebuild better-sqlite3
+            [ -n "$PM2" ] || PM2="$(command -v pm2)"
+
+            # A wrong deploy path once failed silently for weeks on the Vice Verify
+            # Bot. Stop unless PM2 runs vicecraft-bot from this directory.
+            if ! "$PM2" describe vicecraft-bot | grep 'exec cwd' | grep -qF " $(pwd -P) "; then
+              echo "PM2 process vicecraft-bot does not run from $(pwd -P). Not deploying."
+              exit 1
+            fi
+
+            OLD_HEAD="$(git rev-parse HEAD)"
+            git pull --ff-only origin main
+
+            # Reinstall only when dependencies changed (or the native build is
+            # missing): npm ci deletes the hand-built better-sqlite3 binary.
+            if ! git diff --quiet "$OLD_HEAD" HEAD -- package-lock.json \
+               || [ ! -f node_modules/better-sqlite3/build/Release/better_sqlite3.node ]; then
+              echo "Dependencies changed: reinstalling and rebuilding better-sqlite3."
+              # TMPDIR avoids the server's noexec /tmp.
+              mkdir -p "$HOME/tmp"
+              export TMPDIR="$HOME/tmp"
+              npm ci --ignore-scripts
+              # The prebuilt binary needs glibc 2.29 (the server has 2.28) and
+              # `npm rebuild` compiles nothing, so build it here (see CLAUDE.md).
+              NODE_GYP_BIN="$(dirname "$(nvm which 24)")/../lib/node_modules/npm/bin/node-gyp-bin"
+              (cd node_modules/better-sqlite3 && \
+                PYTHON=/usr/bin/python3.12 \
+                CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc \
+                CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ \
+                PATH="$NODE_GYP_BIN:$PATH" npm run build-release)
+            fi
+
             npm test
-            pm2 restart vicecraft-bot --update-env
+            "$PM2" restart vicecraft-bot

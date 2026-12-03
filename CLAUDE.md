@@ -26,6 +26,7 @@ Settled scope (do not reopen unless Howard brings it up):
 | Node | 24 (v24.23.0) through nvm, installed 2026-12-03. Run `source ~/.nvm/nvm.sh && nvm use 24` first; non-interactive shells don't load nvm. Check with `node -v`. **nvm's default alias is `system` (Node 20) on purpose**, so the other PM2 bots keep their Node. Don't change it. |
 | OS | CloudLinux / cPanel EL8: glibc 2.28, `python3` is 3.6, gcc 8.5. Newer tools: `/usr/bin/python3.12`, `/opt/rh/gcc-toolset-14` |
 | Process manager | PM2, process name `vicecraft-bot`. It runs with Node 24 via `VICECRAFT_NODE` (saved in the PM2 dump) |
+| Deploys | Every push to `main` deploys here through GitHub Actions: `git pull --ff-only`, then `npm ci` and the better-sqlite3 build below only when `package-lock.json` changed, then `npm test` and `pm2 restart vicecraft-bot`. Don't edit tracked files on the server: a local change makes the next deploy fail. |
 
 **PM2 also runs other bots, such as the Vice Verify Bot.** Only ever touch the `vicecraft-bot` process. Never run `pm2 update`, `pm2 kill`, `pm2 delete all`, `pm2 restart all` or `pm2 stop all`. Start this bot with:
 
