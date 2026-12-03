@@ -9,7 +9,8 @@ ViceCraft Bot is a Discord bot for the ViceCraft Minecraft Bedrock Realm. It **o
 - It announces joins in #minecraft.
 - It keeps a live player list.
 - It answers `/mc online`, `/mc lastseen` and `/mc playtime`.
-- Later, it will repost Realms Stories.
+- It posts Realm Events from the Realm's Xbox club feed.
+- It keeps a pinned "how to join the Realm" post, resurfaced daily, in the channel set in Django admin (`lib/discord/realmPost.js`, settings from `lib/botConfig.js`). Moved from the Vice Verify Bot on 2026-12-03; the Verify Bot no longer has it.
 
 Settled scope (do not reopen unless Howard brings it up):
 
@@ -80,6 +81,8 @@ Then restart only this bot: `pm2 restart vicecraft-bot`.
   - removes or bans players.
 
   If one of those is needed, Howard does it in Minecraft. An accept-invite script was offered but not written; build it only if Howard asks.
+- `lib/botConfig.js` makes one call: GET `api.vicers.net/api/bot-config/?community=vicegamers` with `BOT_API_SECRET`. It reads the Realm post settings and changes nothing.
+- The Realm post deletes only the bot's own messages: its previous post and its own pin notices. Keep it that way.
 - Never take a network interface down on the server: it cuts off the SSH session.
 
 ## Steps only Howard can do
@@ -97,6 +100,8 @@ Tell him exactly what to do, then wait:
 - **The Discord Developer Portal**, and inviting the bot to Vice Gamers.
 - **Realm settings:** inviting the bot account, accepting the invite in Minecraft, making it an Operator.
 - **Being the test player:** joining and leaving the Realm on another device.
+- **Django admin** (Minecraft Realm posts): the Realm post's channel id, invite link and "link not working" switch.
+- **Discord channel permissions:** Manage Messages for the bot in the Realm post's channel, so it can pin.
 
 ## Getting to production
 

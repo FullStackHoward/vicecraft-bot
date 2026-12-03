@@ -27,6 +27,8 @@ const { createGamertagResolver } = require('./lib/realm/gamertags')
 const { createObserverSession } = require('./lib/realm/session')
 const { fetchImage } = require('./lib/feed/media')
 const { createFeedSource } = require('./lib/feed/source')
+const { createBotConfig } = require('./lib/botConfig')
+const { createRealmPost } = require('./lib/discord/realmPost')
 
 async function main () {
   const cfg = loadConfig()
@@ -106,6 +108,24 @@ async function main () {
     ? createFeed({ db, cfg, source: feedSource, publisher: feedPublisher, media: { fetchImage }, staff })
     : null
 
+  // The Realm post. Its channel and invite link are managed in Django admin and
+  // read every 10 minutes; each refresh runs one pass of the post.
+  let botConfig = null
+  if (cfg.botApiSecret) {
+    botConfig = createBotConfig({ db, secret: cfg.botApiSecret, staff })
+    const realmPost = createRealmPost({
+      db,
+      botConfig,
+      staff,
+      guildId: cfg.guildId,
+      postHour: cfg.realmPostHour,
+      tz: cfg.realmPostTz,
+      botUserId: () => client.user?.id,
+      getChannel: async id => client.channels.cache.get(id) ?? await client.channels.fetch(id),
+    })
+    botConfig.onRefresh(() => realmPost.pass())
+  }
+
   const commands = createCommandHandler({
     cfg, db, roster, activity, feed, feedPublisher, staff,
     mode: cfg.botMode,
@@ -123,7 +143,7 @@ async function main () {
     } catch (err) {
       staff.alert(`Registering commands in the server failed: ${err.message}`)
     }
-    staff.log(`ViceCraft Bot started. Mode ${cfg.botMode === 'rest' ? 'B (REST polling)' : 'A (observer)'}, feed ${feed ? 'on' : 'off'}, live player list ${playerList ? 'on' : 'off'}.`)
+    staff.log(`ViceCraft Bot started. Mode ${cfg.botMode === 'rest' ? 'B (REST polling)' : 'A (observer)'}, feed ${feed ? 'on' : 'off'}, live player list ${playerList ? 'on' : 'off'}, Realm post ${botConfig ? 'on' : 'off'}.`)
 
     try {
       source.start()
@@ -132,12 +152,14 @@ async function main () {
     }
     feed?.start()
     playerList?.start()
+    botConfig?.start()
   })
 
   const shutdown = async signal => {
     console.log(`[bot] ${signal}, shutting down`)
     feed?.stop()
     playerList?.stop()
+    botConfig?.stop()
     clearInterval(heartbeat)
     try { source.stop() } catch {}
     db.q.closeAllSessions.run(Date.now())
