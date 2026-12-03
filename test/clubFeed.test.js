@@ -81,6 +81,13 @@ test('a non-System item (e.g. a member post) is passed on as unknown, with no te
   assert.deepEqual(item.raw, { activityItemType: 'TextPost', contentType: 'User', hasUgc: true, locatorType: 'MinecraftContent' })
 })
 
+test('a member\'s Story post (System, no locator, caption text) is skipped quietly', () => {
+  const caption = { itemText: 'look at my base', description: 'look at my base', ugcCaption: 'look at my base' }
+  assert.equal(mapItem(rawEvent('x', { ...caption, postContentLocators: undefined })), null)
+  assert.equal(mapItem(rawEvent('x', { ...caption, postContentLocators: [] })), null)
+  assert.equal(mapItem(rawEvent('x', { ...caption, itemText: undefined, postContentLocators: undefined })), null)
+})
+
 test('an event with no locator or no code is unknown, not guessed', () => {
   assert.equal(mapItem(rawEvent('NewMember', { postContentLocators: [] })).kind, 'unknown')
   assert.equal(mapItem(rawEvent('NewMember', { itemText: 'no code here.' })).kind, 'unknown')
@@ -161,10 +168,11 @@ test('pipeline: first poll is a silent baseline, then only new events post, with
   const old = [rawEvent('RealmCreated'), rawEvent('FirstDiamondFound'), rawEvent('NewMember')]
   const fresh = rawEvent('FirstMushroomFieldFound')
   const member = rawEvent('x', { contentType: 'User' })
+  const story = rawEvent('x', { itemText: 'look at my base', postContentLocators: undefined })
   const fetchImpl = fakeFetch([
     { status: 200, body: { activityItems: old } },
-    { status: 200, body: { activityItems: [fresh, member, ...old] } },
-    { status: 200, body: { activityItems: [fresh, member, ...old] } },
+    { status: 200, body: { activityItems: [fresh, member, story, ...old] } },
+    { status: 200, body: { activityItems: [fresh, member, story, ...old] } },
   ])
   const source = createClubFeedSource({ authflow, getClubId: async () => '1', fetchImpl })
   const feed = createFeed({ db, cfg: makeCfg({ FEED_SOURCE: 'club-feed' }), source, publisher, media: {}, staff, now: clock.now })
@@ -178,7 +186,7 @@ test('pipeline: first poll is a silent baseline, then only new events post, with
   assert.equal(publisher.events[0][0].milestone, 'First mushroom field found')
   assert.equal(publisher.events[0][0].gamertag, undefined)
   assert.equal(publisher.members.length, 0)
-  assert.equal(staff.logs.filter(l => /unexpected shape/.test(l)).length, 1, 'the member post is reported once')
+  assert.equal(staff.logs.filter(l => /unexpected shape/.test(l)).length, 1, 'the User post is reported once; the Story post is not reported')
 
   await feed.pollOnce()
   assert.equal(publisher.events.length, 1, 'nothing is posted twice')
