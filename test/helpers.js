@@ -1,5 +1,7 @@
 'use strict'
 
+const { MessageType } = require('discord.js')
+
 // Shared fakes for the unit tests. Not a test file (the glob is *.test.js).
 
 const { loadConfig } = require('../lib/config')
@@ -83,4 +85,74 @@ function assertNoMentions (assert, value, label = '') {
   for (const bad of FORBIDDEN) assert.ok(!s.includes(bad), `${label} "${bad}" survived in ${s}`)
 }
 
-module.exports = { makeCfg, makeClock, makeTimers, makeStaff, makePublisher, flush, HOSTILE, FORBIDDEN, assertNoMentions }
+const unknownMessage = () => Object.assign(new Error('Unknown Message'), { code: 10008 })
+
+// A fake Discord: channels hold messages oldest first; fetch({ limit }) returns newest first.
+function makeDiscord ({ botId, guildId }) {
+  let seq = 0
+  const channels = new Map()
+
+  function makeChannel (id, inGuild = guildId) {
+    const ch = {
+      id,
+      guildId: inGuild,
+      list: [],
+      pinError: null,
+      isTextBased: () => true,
+      async send (payload) {
+        return add(ch, { authorId: botId, type: MessageType.Default, ...payload })
+      },
+      messages: {
+        async fetch (opts) {
+          if (opts.message) {
+            const m = ch.list.find(x => x.id === opts.message)
+            if (!m) throw unknownMessage()
+            return m
+          }
+          return new Map([...ch.list].reverse().slice(0, opts.limit).map(m => [m.id, m]))
+        },
+        async edit (id, payload) {
+          const m = ch.list.find(x => x.id === id)
+          if (!m) throw unknownMessage()
+          return m.edit(payload)
+        },
+      },
+    }
+    channels.set(id, ch)
+    return ch
+  }
+
+  function add (ch, { authorId, type, content = '', embeds, flags, allowedMentions }) {
+    const m = {
+      id: String(++seq).padStart(4, '0'),
+      author: { id: authorId },
+      type,
+      content,
+      embeds,
+      flags,
+      allowedMentions,
+      pinned: false,
+      deleted: false,
+      async edit (payload) { Object.assign(m, payload); return m },
+      async delete () {
+        const i = ch.list.indexOf(m)
+        if (i === -1) throw unknownMessage()
+        ch.list.splice(i, 1)
+        m.deleted = true
+        m.pinned = false
+      },
+      async pin () {
+        if (ch.pinError) throw ch.pinError
+        m.pinned = true
+        // Discord posts a "pinned a message" notice by whoever pinned.
+        add(ch, { authorId: botId, type: MessageType.ChannelPinnedMessage })
+      },
+    }
+    ch.list.push(m)
+    return m
+  }
+
+  return { channels, makeChannel, add }
+}
+
+module.exports = { makeDiscord, unknownMessage, makeCfg, makeClock, makeTimers, makeStaff, makePublisher, flush, HOSTILE, FORBIDDEN, assertNoMentions }

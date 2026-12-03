@@ -6,7 +6,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 
 **Realm activity in Discord**
 - **Join announcements:** when someone joins the Realm, #minecraft gets a line with their gamertag. Joins that land within a few seconds of each other share one line. Players who rejoin within 2 minutes are not announced again. Leave messages are off by default (`ANNOUNCE_LEAVES`).
-- **Live player list** (optional): one message in a channel you choose, edited in place, showing who is on and how long ago each player joined.
+- **Live player list** (optional): one pinned message in a channel you choose (`PLAYERLIST_CHANNEL_ID`), edited in place, showing who is on and how long ago each player joined. Like the Realm post, it is posted again at the bottom of its channel once a day (18:00 to 21:59 Eastern, `REALM_POST_HOUR`, `REALM_POST_TZ`), and the old copy is deleted. The bot needs **Manage Messages** in that channel to pin it; without it the list still updates, unpinned, and the staff log says so once.
 - **Realm Events feed** (`FEED_SOURCE=club-feed`): Realm Events from Realms Stories are posted into #minecraft in the bot's own words, for example "A new player joined the Realm for the first time." or "A player found their first diamond! 💎". They come from the Realm's Xbox club feed (spike S5a). No player is named, because the feed's author isn't always the player the event is about. Member text posts and screenshots weren't in that feed, so they aren't reposted. If an item of another kind ever shows up, the staff log notes it once.
 - **Realm post:** a pinned "Want to Join our Minecraft Realm?" message with the invite link, in the channel set in Django admin. It is edited in place when the link changes and posted again at the bottom of the channel once a day (18:00 Eastern). Moved from the Vice Verify Bot on 2026-12-03. See [Realm post](#realm-post).
 
@@ -30,7 +30,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 - Never pings anyone: every message blocks @everyone, @here, role and user mentions.
 - Gamertags and member text are sanitized before posting. Images come only from allowed hosts and are size-limited.
 - Only the non-privileged `Guilds` gateway intent is used.
-- The only Discord messages it deletes are its own: its previous Realm post and its own "pinned a message" notices.
+- The only Discord messages it deletes are its own: its previous Realm post, its previous player list, and its own "pinned a message" notices.
 
 ## Not in scope
 
@@ -150,7 +150,7 @@ Run these from the repo root. Each should print nothing except where noted.
 ```bash
 grep -rn "removePlayer\|banPlayer\|unbanPlayer\|inviteP\|deleteRealm\|resetRealm\|changeRealmState\|opRealmPlayer\|deopRealmPlayer\|close()\|open()" lib/realm/
 grep -rn -E "post\(|method: '(POST|PUT|DELETE)'" lib/feed/
-grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch"   # prints exactly four lines: lib/botConfig.js, lib/feed/clubFeed.js, lib/feed/media.js, lib/realm/gamertags.js
+grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch\|messages.fetch"   # prints exactly four lines: lib/botConfig.js, lib/feed/clubFeed.js, lib/feed/media.js, lib/realm/gamertags.js
 grep -rn "allowedMentions" lib/ index.js        # should print many lines: every send blocks mentions
 ```
 

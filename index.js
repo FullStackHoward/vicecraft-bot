@@ -91,7 +91,17 @@ async function main () {
   let playerList = null
   const bridge = createBridge({ db, roster, announcer, staff, source, onChange: () => playerList?.changed() })
   if (cfg.playerlistChannelId) {
-    playerList = createPlayerList({ db, getChannel: channelGetter(cfg.playerlistChannelId), roster, isConnected: bridge.connected, staff })
+    // Pinned and resurfaced once a day, in the same window as the Realm post.
+    playerList = createPlayerList({
+      db,
+      getChannel: channelGetter(cfg.playerlistChannelId),
+      roster,
+      isConnected: bridge.connected,
+      staff,
+      botUserId: () => client.user?.id,
+      postHour: cfg.realmPostHour,
+      tz: cfg.realmPostTz,
+    })
   }
 
   source.on('down', ({ reason } = {}) => console.warn('[realm] down:', reason))
