@@ -47,14 +47,19 @@ async function main () {
   const getMinecraftChannel = channelGetter(cfg.minecraftChannelId)
   const staff = createStaffLog({ getChannel: channelGetter(cfg.staffLogChannelId) })
 
+  // One Authflow per account, shared by everything that uses it, so two
+  // instances never write the same token cache at once.
+  let observerAuthflow = null
+  const getObserverAuthflow = () => (observerAuthflow ??= makeAuthflow('observer', cfg.observerAuthDir))
+
   // Realm access. Mode A sits in the Realm as the observer account. Mode B
   // reads the player list over REST with whichever account spike S6 showed
   // can see it (REST_CREDENTIAL).
   let source
+  let rest = null
   if (cfg.botMode === 'rest') {
-    const restAuthDir = cfg.restCredential === 'owner' ? cfg.ownerAuthDir : cfg.observerAuthDir
-    const authflow = makeAuthflow(cfg.restCredential, restAuthDir)
-    const rest = createRealmRest({ authflow, realmId: cfg.realmId })
+    const authflow = cfg.restCredential === 'owner' ? makeAuthflow('owner', cfg.ownerAuthDir) : getObserverAuthflow()
+    rest = createRealmRest({ authflow, realmId: cfg.realmId })
     // getRealm returns no names (spike S6), so look gamertags up on Xbox (S6b).
     const gamertags = createGamertagResolver({
       authflow,
@@ -63,7 +68,7 @@ async function main () {
     })
     source = createRestPoller({ rest, gamertags, intervalSeconds: cfg.rosterPollSeconds })
   } else {
-    source = createObserverSession({ cfg, authflow: makeAuthflow('observer', cfg.observerAuthDir) })
+    source = createObserverSession({ cfg, authflow: getObserverAuthflow() })
   }
 
   const roster = createRoster({ rejoinQuietSeconds: cfg.rejoinQuietSeconds })
@@ -89,7 +94,13 @@ async function main () {
 
   source.on('down', ({ reason } = {}) => console.warn('[realm] down:', reason))
 
-  const feedSource = createFeedSource(cfg)
+  // The club feed is read with the observer's token (spike S5a). Its clubId
+  // comes from getRealm, which any credential that can read the Realm returns.
+  const feedSource = createFeedSource(cfg, cfg.feedSource ? {
+    authflow: getObserverAuthflow(),
+    getClubId: async () => (await (rest ?? createRealmRest({ authflow: getObserverAuthflow(), realmId: cfg.realmId })).getRealm()).clubId,
+    onUnknownCode: code => staff.log(`Realm Feed: unknown Realm Event code \`${code}\`, posted with a generic title.`),
+  } : {})
   const feedPublisher = createFeedPublisher({ cfg, getChannel: getMinecraftChannel, staff })
   const feed = feedSource
     ? createFeed({ db, cfg, source: feedSource, publisher: feedPublisher, media: { fetchImage }, staff })

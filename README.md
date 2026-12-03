@@ -7,7 +7,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 **Realm activity in Discord**
 - **Join announcements:** when someone joins the Realm, #minecraft gets a line with their gamertag. Joins that land within a few seconds of each other share one line. Players who rejoin within 2 minutes are not announced again. Leave messages are off by default (`ANNOUNCE_LEAVES`).
 - **Live player list** (optional): one message in a channel you choose, edited in place, showing who is on and how long ago each player joined.
-- **Realms Stories feed:** Realm Events (first joins, milestones), member text posts and screenshots are reposted into #minecraft. Not live yet: it waits on spike S5a.
+- **Realm Events feed** (`FEED_SOURCE=club-feed`): Realm Events from Realms Stories are posted into #minecraft in the bot's own words, for example "A new player joined the Realm for the first time." or "A player found their first diamond! 💎". They come from the Realm's Xbox club feed (spike S5a). No player is named, because the feed's author isn't always the player the event is about. Member text posts and screenshots weren't in that feed, so they aren't reposted. If an item of another kind ever shows up, the staff log notes it once.
 
 **Commands for everyone**
 - `/mc online`: who is on the Realm right now.
@@ -47,7 +47,7 @@ A Discord bot for the ViceCraft Minecraft Bedrock Realm, used in the **Vice Game
 | Discord: slash commands, announcements, staff log, live player list | Running in Vice Gamers since 2026-12-03. Feed rendering not used yet |
 | Mode B (REST polling, with Xbox gamertag lookup) | **Live** since 2026-12-03, `REST_CREDENTIAL=observer` |
 | Mode A observer (`lib/realm/session.js`) | **Stub.** It needs S1 and S2 to pass |
-| Feed source (`lib/feed/source.js`) | **Stub.** It needs S5a or S5b, plus S5c and S5d |
+| Feed source (`lib/feed/clubFeed.js`) | Realm Events built from S5a and S5c, and unit tested. Member posts and screenshots: not built (not seen in the club feed; S5b and S5d) |
 
 Spike results are in [docs/spike-findings.md](docs/spike-findings.md).
 
@@ -92,7 +92,7 @@ lib/config.js            .env parsing and validation
 lib/core/                db, roster, activity (playtime, last seen), feed pipeline, bridge
 lib/discord/             format (mention and markdown sanitizer), commands, announcer, live player list, staff log, feed publisher
 lib/realm/               auth, rest (one read-only Realms call), poller (Mode B), gamertags (Xbox XUID-to-gamertag lookup), session (Mode A stub)
-lib/feed/                source (stub), media (the only image downloader)
+lib/feed/                source (picks FEED_SOURCE), clubFeed (Realm Events from the Xbox club feed), media (the only image downloader)
 spike/                   Phase 0 scripts, not deployed
 ```
 
@@ -106,6 +106,23 @@ Staff are members with Manage Server, or with a role in `STAFF_ROLE_IDS`.
 
 Set `PLAYERLIST_CHANNEL_ID` to a channel (for example #players-online) and the bot keeps one message there listing who is on, with how long ago each player joined. It edits the same message on every join and leave, at most once every 5 seconds, and checks it every 10 minutes. If someone deletes the message, the next update posts a new one. The message id is stored in the database, so restarts keep editing the same message. Give the bot View Channel, Send Messages and Embed Links there, and make the channel read-only for members so the list stays visible. Don't use #minecraft for the list: join announcements would push it out of view.
 
+## Realm Events feed
+
+Turn it on in `.env` and restart the bot:
+
+```
+FEED_SOURCE=club-feed
+FEED_POLL_SECONDS=300
+FEED_KINDS=first_join,milestone
+```
+
+- The feed is read with the observer's Xbox token, the same sign-in Mode B uses. The club id comes from `getRealm`.
+- The first poll after the feed is turned on posts nothing; it only records what is already there. Set `FEED_BACKFILL_COUNT` to repost the latest few.
+- Xbox suggests polling every 900 seconds. 300 is a reasonable middle ground, and 30 is the minimum.
+- Event codes are turned into sentences in `lib/feed/clubFeed.js`.
+  - `NewMember` is posted as a first join, `First…Found` codes as milestones, and `RealmCreated` is skipped.
+  - An unknown code is posted with a title built from the code, and the staff log names it once, so it can be added to the table.
+
 ## Safety checks
 
 Run these from the repo root. Each should print nothing except where noted.
@@ -113,11 +130,11 @@ Run these from the repo root. Each should print nothing except where noted.
 ```bash
 grep -rn "removePlayer\|banPlayer\|unbanPlayer\|inviteP\|deleteRealm\|resetRealm\|changeRealmState\|opRealmPlayer\|deopRealmPlayer\|close()\|open()" lib/realm/
 grep -rn -E "post\(|method: '(POST|PUT|DELETE)'" lib/feed/
-grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch"   # prints exactly two lines: lib/feed/media.js and lib/realm/gamertags.js
+grep -rn "fetch(\|fetchImpl(" lib/ | grep -v "channels.fetch"   # prints exactly three lines: lib/feed/clubFeed.js, lib/feed/media.js, lib/realm/gamertags.js
 grep -rn "allowedMentions" lib/ index.js        # should print many lines: every send blocks mentions
 ```
 
-The first check covers the bot's promise to never change the Realm: `lib/realm/rest.js` is the only file that loads `prismarine-realms`, and it exposes `getRealm` and nothing else. The other three are acceptance checks 5a, 5b and 3 from spec section 13. In the third, `lib/feed/media.js` is the only image downloader. `lib/realm/gamertags.js` sends one request type: a POST to Xbox's `profile.xboxlive.com/users/batch/profile/settings`, which reads gamertags and changes nothing.
+The first check covers the bot's promise to never change the Realm: `lib/realm/rest.js` is the only file that loads `prismarine-realms`, and it exposes `getRealm` and nothing else. The other three are acceptance checks 5a, 5b and 3 from spec section 13. In the third, `lib/feed/media.js` is the only image downloader, and `lib/feed/clubFeed.js` sends a single GET to `avty.xboxlive.com` (the club activity feed). `lib/realm/gamertags.js` sends one request type: a POST to Xbox's `profile.xboxlive.com/users/batch/profile/settings`, which reads gamertags and changes nothing.
 
 ## Differences from the spec
 

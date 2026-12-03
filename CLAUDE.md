@@ -101,7 +101,7 @@ Tell him exactly what to do, then wait:
 
 Track progress against this list. Steps marked (H) are Howard's.
 
-**Status, 2026-12-03:** steps 1–12 are done. The bot is live under PM2 in Mode B, and `FEED_SOURCE` is still empty.
+**Status, 2026-12-03:** steps 1–12 are done. The bot is live under PM2 in Mode B. The Realm Events feed has been on since 2026-12-03 (`FEED_SOURCE=club-feed`, `FEED_POLL_SECONDS=300`, `FEED_KINDS=first_join,milestone`).
 - S5a showed that the club feed carries Realm Events (event codes such as `NewMember` and `FirstDiamondFound`), but no member posts or screenshots. Details are in `docs/spike-findings.md`.
 - `REALM_ID` is the Realm named "V I C E C R A F T". The owner account also sees an older Realm named "ViceCraft"; that one is not it.
 - S6 passed with the observer as a plain member, so `REST_CREDENTIAL=observer`. The observer doesn't need to be Operator or in the world.
@@ -149,6 +149,6 @@ Full spike instructions are in [spike/README.md](spike/README.md). The Mac paths
 ## What's not built yet
 
 - **`lib/realm/session.js`** (Mode A, the in-game observer) is a stub. It's built from S1 and S2 results.
-- **`lib/feed/source.js`** (the Realms Stories feed) is a stub. It's built from S5a results (or S5b).
+- **Member posts and screenshots in the feed.** `lib/feed/clubFeed.js` (`FEED_SOURCE=club-feed`) handles Realm Events only, the one kind S5a found. Posts and screenshots need a capture first: a test post rerun through S5a, or S5b.
 
 Build them only from real spike captures written to `docs/spike-findings.md` and `test/fixtures/`, never from guesses about the Realms or Xbox APIs. When adding code, keep `npm test` passing and send every Discord message with `allowedMentions: NO_MENTIONS` (from `lib/discord/format.js`).
