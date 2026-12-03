@@ -101,7 +101,8 @@ Tell him exactly what to do, then wait:
 
 Track progress against this list. Steps marked (H) are Howard's.
 
-**Status, 2026-12-03:** steps 1–8 and 10–12 are done. The bot is live under PM2 in Mode B. Step 9 (S5a) is still open.
+**Status, 2026-12-03:** steps 1–12 are done. The bot is live under PM2 in Mode B, and `FEED_SOURCE` is still empty.
+- S5a showed that the club feed carries Realm Events (event codes such as `NewMember` and `FirstDiamondFound`), but no member posts or screenshots. Details are in `docs/spike-findings.md`.
 - `REALM_ID` is the Realm named "V I C E C R A F T". The owner account also sees an older Realm named "ViceCraft"; that one is not it.
 - S6 passed with the observer as a plain member, so `REST_CREDENTIAL=observer`. The observer doesn't need to be Operator or in the world.
 - `getRealm` returns no gamertags, so the bot looks them up from Xbox (S6b, `lib/realm/gamertags.js`).

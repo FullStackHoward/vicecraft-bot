@@ -25,13 +25,20 @@ Decision impact:
 
 ## S5a: Is the feed readable through the Realm's Xbox club?
 Question: Does the Realm have a `clubId`, and do the clubhub and avty endpoints return Realm Events, text posts and screenshot posts for the observer's token?
-clubId found via: 
-clubhub HTTP status / contract version: 
-feed HTTP status / contract version: 
-Kinds seen (Realm Events, text post, screenshot post): 
-Result:
-Evidence (fixture file): `test/fixtures/feed/clubhub.json`, `feed-page1.json`, `item-*.json`, `summary.json`
-Decision impact:
+Run: 2026-12-03, prod server, `node spike/s5a-club-feed.js --as owner --feed-as observer --items 20`.
+clubId found via: `getRealm` as owner. The observer's `getRealm` returns the same `clubId` (S6).
+clubhub HTTP status / contract version: 200 / 2, about 750 ms. Club keys include `name`, `ownerXuid`, `membersCount`, `clubPresenceCount`, `roster` and `settings`.
+feed HTTP status / contract version: 200 / 13, about 240 ms, read with the **observer's** Xbox token. The body is `{ numItems, activityItems, pollingToken, pollingIntervalSeconds, contToken }`. The server suggests `pollingIntervalSeconds: "900"` (a string), and `contToken` is there for paging.
+Kinds seen: **Realm Events only.** There were 7 items going back to the Realm's creation on 2026-11-14, and no member text posts or screenshots.
+- Every item has `activityItemType: "TextPost"` and `contentType: "System"`.
+- The text is always the same English sentence, "There was a Realm Event. Check out the Story Feed in Minecraft to see what happened.", followed by an **event code** as the last word. `itemText`, `description` and `ugcCaption` are identical, and `shortDescription` is always "said this".
+- Event codes seen: `RealmCreated`, `NewMember` (2), `FirstAbandonedMineshaftFound`, `FirstMushroomFieldFound` (2), `FirstDiamondFound`. The same code can appear more than once.
+- Each item has an author: `userXuid`, and `authorInfo` with `modernGamertag`, `name`, `imageUrl` and `authorType: "User"`. **The author is not always the player the event is about.** The `NewMember` posted when the observer account joined on 2026-12-03 has the Realm owner as its author. Use the author only as "reported by", or leave the player out.
+- `postContentLocators` is one `{ locatorType: "MinecraftContent", locatorUri: <GUID> }` per item. The real Story (its details and any picture) lives in Minecraft's own Stories service, which this feed doesn't return.
+- The only URLs are `authorInfo.imageUrl` (the gamer picture) and `timeline.timelineImage` (the club picture). Both are on `images-eds-ssl.xboxlive.com`, with `url` and `format` query parameters.
+Result: **Partly works.** The club feed is readable with the observer's token and gives Realm Events: event type, time, and a reporting player. It gave no member posts or screenshots. Either there were none, or they aren't mirrored to the club feed. Checking that needs a test post in Realms Stories followed by a rerun of S5a; if the post doesn't appear, S5b is needed for those kinds.
+Evidence (fixture file): `test/fixtures/feed/clubhub.json`, `feed-page1.json`, `item-textpost.json`, `summary.json`
+Decision impact: `club-feed` can be built for the `first_join` and `milestone` kinds. Map the event code to a sentence the bot writes itself; never repost Xbox's text. `member_post` and `screenshot` wait until a test post shows whether they're in this feed. Poll every 5–15 minutes, not every 60 seconds (the server suggests 900 s).
 
 ## S5b: If not, where does the data live?
 Question: Which hostnames, paths and auth header type does Realms Stories use, and does it need the owner's or a member's game token? (No tokens recorded here.)
@@ -41,14 +48,20 @@ Decision impact:
 
 ## S5c: Can items be classified and deduped?
 Question: How are first-join, diamond and other milestone items identified (a type field, or text only), and what makes an item id stable?
-Rule (item -> `kind`):
-Stable unique id field:
-Result:
-Evidence (fixture file): 
-Decision impact:
+Rule (item -> `kind`), from the S5a sample: `contentType == "System"` and `activityItemType == "TextPost"` means a Realm Event. The event code is the last word of `itemText` (`/\b([A-Z][A-Za-z]+)$/`).
+- `NewMember` → `first_join`.
+- `First*Found` → `milestone`.
+- `RealmCreated` → skip.
+- Unknown codes → `milestone` with a generic sentence, plus a staff log note so the mapping can be extended.
+
+Stable unique id field: `postContentLocators[0].locatorUri` (a GUID, different for every item, including repeated event codes). `feedItemId` probably works too, but the spike's redactor blanks most of it in the saved fixtures (`<long-blob-redacted>`), so the bot can't be tested against it.
+Result: Partial. It covers Realm Events only, since no member posts or screenshots were seen.
+Evidence (fixture file): `test/fixtures/feed/feed-page1.json`
+Decision impact: enough to build Realm Events. Repeat this for posts and screenshots if they show up.
 
 ## S5d: Can screenshots be fetched safely?
 Question: Which image hosts appear, does the URL work with the observer's token or with no token, does it expire, which content types and sizes are seen, and what does a post look like with an empty description?
+Not testable yet (2026-12-03): S5a found no screenshot posts. The only image URLs were gamer pictures and the club picture, on `images-eds-ssl.xboxlive.com`.
 Hosts: 
 Token needed: 
 URL lifetime: 
