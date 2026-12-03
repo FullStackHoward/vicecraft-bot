@@ -82,7 +82,7 @@ cd ../.. && npm test
 
 The result goes to `build/Release/`, which `better-sqlite3` loads ahead of its prebuilt binary.
 
-**On the server:** use PM2 with Node 24: `VICECRAFT_NODE="$(nvm which 24)" pm2 start ecosystem.config.js && pm2 save`. Keep the repo, `.env`, the auth caches and the database outside `public_html` (spec section 8 item 5). The Deploy workflow in GitHub Actions runs only when started by hand.
+**On the server:** use PM2 with Node 24: `VICECRAFT_NODE="$(nvm which 24)" pm2 start ecosystem.config.js && pm2 save`. Keep the repo, `.env`, the auth caches and the database outside `public_html` (spec section 8 item 5). Every push to `main` runs the Deploy workflow in GitHub Actions: tests on GitHub, then on the server `git pull`, a reinstall and better-sqlite3 build when `package-lock.json` changed, `npm test` and `pm2 restart vicecraft-bot`. It needs the `SSH_HOST`, `SSH_USER` and `SSH_PRIVATE_KEY` repository secrets, the same ones the other Vice projects use.
 
 ## Layout
 
