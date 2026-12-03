@@ -37,8 +37,15 @@ Kinds seen: **Realm Events only.** There were 7 items going back to the Realm's 
 - `postContentLocators` is one `{ locatorType: "MinecraftContent", locatorUri: <GUID> }` per item. The real Story (its details and any picture) lives in Minecraft's own Stories service, which this feed doesn't return.
 - The only URLs are `authorInfo.imageUrl` (the gamer picture) and `timeline.timelineImage` (the club picture). Both are on `images-eds-ssl.xboxlive.com`, with `url` and `format` query parameters.
 Result: **Partly works.** The club feed is readable with the observer's token and gives Realm Events: event type, time, and a reporting player. It gave no member posts or screenshots. Either there were none, or they aren't mirrored to the club feed. Checking that needs a test post in Realms Stories followed by a rerun of S5a; if the post doesn't appear, S5b is needed for those kinds.
-Evidence (fixture file): `test/fixtures/feed/clubhub.json`, `feed-page1.json`, `item-textpost.json`, `summary.json`
-Decision impact: `club-feed` can be built for the `first_join` and `milestone` kinds. Map the event code to a sentence the bot writes itself; never repost Xbox's text. `member_post` and `screenshot` wait until a test post shows whether they're in this feed. Poll every 5–15 minutes, not every 60 seconds (the server suggests 900 s).
+**Rerun with a screenshot post (2026-12-03, 21:05 UTC).** Howard posted a screenshot with a short caption to the Realm's Story Feed in Minecraft, then S5a ran again. The first capture is kept in `test/fixtures/feed-run1/`.
+- The feed had 8 items, one new. The new item is the post, but **only its caption came through: there was no image.**
+- The post is also `activityItemType: "TextPost"`, `contentType: "System"` and `hasUgc: true`, exactly like a Realm Event. Its `itemText`, `description` and `ugcCaption` are the caption, and `shortDescription` is "said this".
+- It is credited to the account that posted it (one sample).
+- It has **no `postContentLocators`**, and no image URL anywhere; the only URLs are the gamer picture and the club picture. So a post can be told from a Realm Event only by having no locator and no Realm Event sentence. The only id it has is `feedItemId`.
+- The live bot (club-feed) skipped it and logged its shape once to staff, as designed.
+
+Evidence (fixture file): `test/fixtures/feed/clubhub.json`, `feed-page1.json`, `item-textpost.json`, `summary.json` (rerun); `test/fixtures/feed-run1/` (first run)
+Decision impact: `club-feed` can be built for the `first_join` and `milestone` kinds. Map the event code to a sentence the bot writes itself; never repost Xbox's text. **Screenshots are not available from the club feed** (rerun above); they would need S5b (Minecraft's own Stories service). A member post's caption is there, but without its picture. Poll every 5–15 minutes, not every 60 seconds (the server suggests 900 s).
 
 ## S5b: If not, where does the data live?
 Question: Which hostnames, paths and auth header type does Realms Stories use, and does it need the owner's or a member's game token? (No tokens recorded here.)
@@ -61,7 +68,7 @@ Decision impact: enough to build Realm Events. Repeat this for posts and screens
 
 ## S5d: Can screenshots be fetched safely?
 Question: Which image hosts appear, does the URL work with the observer's token or with no token, does it expire, which content types and sizes are seen, and what does a post look like with an empty description?
-Not testable yet (2026-12-03): S5a found no screenshot posts. The only image URLs were gamer pictures and the club picture, on `images-eds-ssl.xboxlive.com`.
+Not testable from the club feed (2026-12-03): the S5a rerun showed that a screenshot post reaches the club feed as its caption only, with no image URL. The only image URLs were gamer pictures and the club picture, on `images-eds-ssl.xboxlive.com`.
 Hosts: 
 Token needed: 
 URL lifetime: 
