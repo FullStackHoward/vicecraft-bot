@@ -5,7 +5,7 @@ const { MessageType, MessageFlags } = require('discord.js')
 const { openDb } = require('../lib/core/db')
 const { createRealmPost, STATE_KEY } = require('../lib/discord/realmPost')
 const copy = require('../lib/realmPost/copy')
-const { makeClock, makeStaff } = require('./helpers')
+const { makeClock, makeStaff, makeDiscord } = require('./helpers')
 
 const GUILD = '111111111111111111'
 const OTHER_GUILD = '999999999999999999'
@@ -20,75 +20,12 @@ const quiet = { log () {}, warn () {}, error () {} }
 // November 2026 is Eastern Standard Time, UTC-5.
 const eastern = (day, hour, minute = 0) => Date.UTC(2026, 10, day, hour + 5, minute)
 
-const unknownMessage = () => Object.assign(new Error('Unknown Message'), { code: 10008 })
-
-// A fake Discord: channels hold messages oldest first; fetch({ limit }) returns newest first.
-function makeDiscord () {
-  let seq = 0
-  const channels = new Map()
-
-  function makeChannel (id, guildId = GUILD) {
-    const ch = {
-      id,
-      guildId,
-      list: [],
-      pinError: null,
-      isTextBased: () => true,
-      async send (payload) {
-        return add(ch, { authorId: BOT, type: MessageType.Default, ...payload })
-      },
-      messages: {
-        async fetch (opts) {
-          if (opts.message) {
-            const m = ch.list.find(x => x.id === opts.message)
-            if (!m) throw unknownMessage()
-            return m
-          }
-          return new Map([...ch.list].reverse().slice(0, opts.limit).map(m => [m.id, m]))
-        },
-      },
-    }
-    channels.set(id, ch)
-    return ch
-  }
-
-  function add (ch, { authorId, type, content = '', flags, allowedMentions }) {
-    const m = {
-      id: String(++seq).padStart(4, '0'),
-      author: { id: authorId },
-      type,
-      content,
-      flags,
-      allowedMentions,
-      pinned: false,
-      deleted: false,
-      async edit (payload) { Object.assign(m, payload); return m },
-      async delete () {
-        const i = ch.list.indexOf(m)
-        if (i === -1) throw unknownMessage()
-        ch.list.splice(i, 1)
-        m.deleted = true
-        m.pinned = false
-      },
-      async pin () {
-        if (ch.pinError) throw ch.pinError
-        m.pinned = true
-        // Discord posts a "pinned a message" notice by whoever pinned.
-        add(ch, { authorId: BOT, type: MessageType.ChannelPinnedMessage })
-      },
-    }
-    ch.list.push(m)
-    return m
-  }
-
-  return { channels, makeChannel, add }
-}
 
 function setup ({ section = { channel_id: CH_A, invite_url: LINK, link_unavailable: false }, start = eastern(24, 12) } = {}) {
   const clock = makeClock(start)
   const db = openDb(':memory:', { now: clock.now })
   const staff = makeStaff()
-  const discord = makeDiscord()
+  const discord = makeDiscord({ botId: BOT, guildId: GUILD })
   const a = discord.makeChannel(CH_A)
   const b = discord.makeChannel(CH_B)
   discord.makeChannel(CH_ELSEWHERE, OTHER_GUILD)
