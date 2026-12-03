@@ -23,6 +23,7 @@ const { NO_MENTIONS } = require('./lib/discord/format')
 const { makeAuthflow } = require('./lib/realm/auth')
 const { createRealmRest } = require('./lib/realm/rest')
 const { createRestPoller } = require('./lib/realm/poller')
+const { createGamertagResolver } = require('./lib/realm/gamertags')
 const { createObserverSession } = require('./lib/realm/session')
 const { fetchImage } = require('./lib/feed/media')
 const { createFeedSource } = require('./lib/feed/source')
@@ -52,8 +53,15 @@ async function main () {
   let source
   if (cfg.botMode === 'rest') {
     const restAuthDir = cfg.restCredential === 'owner' ? cfg.ownerAuthDir : cfg.observerAuthDir
-    const rest = createRealmRest({ authflow: makeAuthflow(cfg.restCredential, restAuthDir), realmId: cfg.realmId })
-    source = createRestPoller({ rest, intervalSeconds: cfg.rosterPollSeconds })
+    const authflow = makeAuthflow(cfg.restCredential, restAuthDir)
+    const rest = createRealmRest({ authflow, realmId: cfg.realmId })
+    // getRealm returns no names (spike S6), so look gamertags up on Xbox (S6b).
+    const gamertags = createGamertagResolver({
+      authflow,
+      cachedName: xuid => db.q.getSeen.get(String(xuid))?.gamertag ?? null,
+      onError: err => console.warn('[realm] gamertag lookup failed:', err.message),
+    })
+    source = createRestPoller({ rest, gamertags, intervalSeconds: cfg.rosterPollSeconds })
   } else {
     source = createObserverSession({ cfg, authflow: makeAuthflow('observer', cfg.observerAuthDir) })
   }
