@@ -23,8 +23,9 @@ Settled scope (do not reopen unless Howard brings it up):
 |---|---|
 | Repo | `~/apps/vicecraft-bot` (outside `public_html`) |
 | Data: database and sign-in caches | `~/apps/vicecraft-bot-data/` (`vicecraft.sqlite`, `auth/observer`, `auth/owner`) |
-| Node | 24 or newer, through nvm: run `nvm use 24` first. Check with `node -v`. The system default may be older. |
-| Process manager | PM2, process name `vicecraft-bot` |
+| Node | 24 (v24.23.0) through nvm, installed 2026-12-03. Run `source ~/.nvm/nvm.sh && nvm use 24` first; non-interactive shells don't load nvm. Check with `node -v`. **nvm's default alias is `system` (Node 20) on purpose**, so the other PM2 bots keep their Node. Don't change it. |
+| OS | CloudLinux / cPanel EL8: glibc 2.28, `python3` is 3.6, gcc 8.5. Newer tools: `/usr/bin/python3.12`, `/opt/rh/gcc-toolset-14` |
+| Process manager | PM2, process name `vicecraft-bot`. It runs with Node 24 via `VICECRAFT_NODE` (saved in the PM2 dump) |
 
 **PM2 also runs other bots, such as the Vice Verify Bot.** Only ever touch the `vicecraft-bot` process. Never run `pm2 update`, `pm2 kill`, `pm2 delete all`, `pm2 restart all` or `pm2 stop all`. Start this bot with:
 
@@ -35,10 +36,17 @@ VICECRAFT_NODE="$(nvm which 24)" pm2 start ecosystem.config.js && pm2 save
 Install or update the code:
 
 ```bash
-nvm use 24 && npm ci --ignore-scripts && npm rebuild better-sqlite3 && npm test
+source ~/.nvm/nvm.sh && nvm use 24 && npm ci --ignore-scripts
+cd node_modules/better-sqlite3 && \
+  PYTHON=/usr/bin/python3.12 CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ \
+  PATH="$(dirname "$(nvm which 24)")/../lib/node_modules/npm/bin/node-gyp-bin:$PATH" npm run build-release && \
+  cd ../.. && npm test
 ```
 
-`--ignore-scripts` is required: `raknet-native` needs CMake and is never used, because Realms join over NetherNet. Don't remove the flag or edit `package.json` to "fix" it.
+Then restart only this bot: `pm2 restart vicecraft-bot`.
+
+- `--ignore-scripts` is required: `raknet-native` needs CMake and is never used, because Realms join over NetherNet. Don't remove the flag or edit `package.json` to "fix" it.
+- **The better-sqlite3 build has to be redone after every `npm ci`.** Its prebuilt binary needs glibc 2.29 and fails here with `ERR_DLOPEN_FAILED`. Also, `npm rebuild better-sqlite3` compiles nothing (the package has no install script). The build uses Python 3.12 (node-gyp needs 3.8 or newer) and gcc 14 (Node 24's headers need a newer gcc than 8.5).
 
 ## Secrets and private data
 
@@ -63,6 +71,7 @@ nvm use 24 && npm ci --ignore-scripts && npm rebuild better-sqlite3 && npm test
 ## The Realm is read-only
 
 - `lib/realm/rest.js` is the only file that loads `prismarine-realms`, and it exposes `getRealm` only. Keep it that way.
+- `lib/realm/gamertags.js` makes one call: Xbox's profile batch lookup, which reads gamertags for XUIDs (spike S6b). It uses the observer's Xbox token and changes nothing. Don't add other Xbox calls there.
 - Don't write or run anything that:
   - accepts invites;
   - changes Realm settings, members or operators;
@@ -91,6 +100,12 @@ Tell him exactly what to do, then wait:
 ## Getting to production
 
 Track progress against this list. Steps marked (H) are Howard's.
+
+**Status, 2026-12-03:** steps 1–8 and 10–12 are done. The bot is live under PM2 in Mode B. Step 9 (S5a) is still open.
+- `REALM_ID` is the Realm named "V I C E C R A F T". The owner account also sees an older Realm named "ViceCraft"; that one is not it.
+- S6 passed with the observer as a plain member, so `REST_CREDENTIAL=observer`. The observer doesn't need to be Operator or in the world.
+- `getRealm` returns no gamertags, so the bot looks them up from Xbox (S6b, `lib/realm/gamertags.js`).
+- Results are in `docs/spike-findings.md`.
 
 1. (H) Discord app is set up:
    - Guild Install only.
@@ -127,6 +142,8 @@ Track progress against this list. Steps marked (H) are Howard's.
 13. If anything's wrong, `pm2 logs vicecraft-bot --lines 100` shows the logs, and alerts also go to the staff log channel.
 
 Full spike instructions are in [spike/README.md](spike/README.md). The Mac paths in its Setup section don't apply here; use `nvm use 24`.
+
+**Sign-ins:** Claude's Bash output only shows after a command ends, so Howard can't see a device code from a command Claude runs. Have him run the login himself with the `!` prefix: `! source ~/.nvm/nvm.sh && nvm use 24 && npm run login -- observer`. Afterwards, check that the matching auth folder is no longer empty.
 
 ## What's not built yet
 

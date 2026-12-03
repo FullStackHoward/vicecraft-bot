@@ -2,7 +2,7 @@
 
 Feasibility scripts for spec section 4. **S3 and S4 are no longer needed**: the bot never removes players and has no chat-code linking (decided 2026-12-02). The remaining steps are S0, S1, S2, S5, S6 and S7. Not deployed, not part of the bot. Output goes to `docs/spike-findings.md` (template provided) and raw samples to `test/fixtures/`.
 
-**Not yet run against a live Realm.** The scripts were syntax-checked and the option names were verified against the installed packages, but nobody has joined a Realm with them.
+**Run so far (2026-12-03, production server): S0, S6 and S6b**, all read-only REST calls. The game-client scripts (S1, S2, S7) and S5a have not been run; nobody has joined a Realm with them yet.
 
 ## Setup
 
