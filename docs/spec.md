@@ -1,4 +1,6 @@
 > **Scope change, 2026-12-02:** R2/F2 (removing Realm joiners who are not linked to a Discord member) and all Discord account linking are dropped. Players join with a Microsoft account that may not belong to anyone in our Discord. The bot only watches the Realm. Sections below on enforcement, linking, reconcile, and spike steps S3 and S4 are kept for history only. See README.md for the current scope.
+>
+> **Scope change, 2026-12-02 (D2):** the bot serves the Vice Gamers server only. `ALLOWED_GUILD_IDS` is replaced by a single `GUILD_ID`. Vice Creators is out of scope.
 
 # Vice Realm Bot: Minecraft Realm to Discord bridge and gatekeeper
 

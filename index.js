@@ -99,12 +99,10 @@ async function main () {
     console.log(`[discord] ready as ${c.user.tag}`)
     const restApi = new REST().setToken(cfg.discordToken)
     const body = buildCommands()
-    for (const guildId of cfg.allowedGuildIds) {
-      try {
-        await restApi.put(Routes.applicationGuildCommands(cfg.discordClientId, guildId), { body })
-      } catch (err) {
-        staff.alert(`Registering commands in guild ${guildId} failed: ${err.message}`)
-      }
+    try {
+      await restApi.put(Routes.applicationGuildCommands(cfg.discordClientId, cfg.guildId), { body })
+    } catch (err) {
+      staff.alert(`Registering commands in the server failed: ${err.message}`)
     }
     staff.log(`ViceCraft Bot started. Mode ${cfg.botMode === 'rest' ? 'B (REST polling)' : 'A (observer)'}, feed ${feed ? 'on' : 'off'}, live player list ${playerList ? 'on' : 'off'}.`)
 

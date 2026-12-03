@@ -5,7 +5,7 @@
 const { loadConfig } = require('../lib/config')
 
 const BASE_ENV = Object.freeze({
-  ALLOWED_GUILD_IDS: '111111111111111111',
+  GUILD_ID: '111111111111111111',
   MINECRAFT_CHANNEL_ID: '222222222222222222',
   STAFF_LOG_CHANNEL_ID: '333333333333333333',
   DB_PATH: ':memory:',

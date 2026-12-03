@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { loadConfig } = require('../lib/config')
 
 const BASE = {
-  ALLOWED_GUILD_IDS: '111111111111111111',
+  GUILD_ID: '111111111111111111',
   MINECRAFT_CHANNEL_ID: '222222222222222222',
   STAFF_LOG_CHANNEL_ID: '333333333333333333',
   DB_PATH: ':memory:',
@@ -31,7 +31,7 @@ test('defaults match spec section 10', () => {
   assert.equal(c.feedMaxImageBytes, 8_000_000)
   assert.deepEqual(c.feedImageHostAllowlist, [])
   assert.equal(c.dbPath, ':memory:')
-  assert.deepEqual(c.allowedGuildIds, ['111111111111111111'])
+  assert.equal(c.guildId, '111111111111111111')
   assert.equal(c.minecraftChannelId, '222222222222222222')
   assert.equal(c.staffLogChannelId, '333333333333333333')
 })
@@ -40,14 +40,13 @@ test('overrides are parsed with the right types', () => {
   const c = load({
     REJOIN_QUIET_SECONDS: '60', ANNOUNCE_LEAVES: 'yes', FEED_REVIEW_MEMBER_POSTS: 'true',
     FEED_KINDS: 'first_join, milestone', FEED_IMAGE_HOST_ALLOWLIST: 'A.example,b.example',
-    ALLOWED_GUILD_IDS: '111111111111111111,444444444444444444', BOT_MODE: 'rest', REALM_ID: '12345', REST_CREDENTIAL: 'owner',
+    BOT_MODE: 'rest', REALM_ID: '12345', REST_CREDENTIAL: 'owner',
   })
   assert.equal(c.rejoinQuietSeconds, 60)
   assert.equal(c.announceLeaves, true)
   assert.equal(c.feedReviewMemberPosts, true)
   assert.deepEqual(c.feedKinds, ['first_join', 'milestone'])
   assert.deepEqual(c.feedImageHostAllowlist, ['a.example', 'b.example'])
-  assert.equal(c.allowedGuildIds.length, 2)
   assert.equal(c.botMode, 'rest')
   assert.equal(c.restCredential, 'owner')
 })
@@ -60,7 +59,7 @@ test('empty strings fall back to defaults', () => {
 })
 
 test('missing required values throw', () => {
-  for (const key of ['ALLOWED_GUILD_IDS', 'MINECRAFT_CHANNEL_ID', 'STAFF_LOG_CHANNEL_ID', 'DB_PATH']) {
+  for (const key of ['GUILD_ID', 'MINECRAFT_CHANNEL_ID', 'STAFF_LOG_CHANNEL_ID', 'DB_PATH']) {
     const env = { ...BASE }
     delete env[key]
     assert.throws(() => loadConfig(env), new RegExp(key.split('_')[0] === 'DB' ? 'DB_PATH' : key), key)
@@ -82,7 +81,7 @@ test('removed enforcement and linking settings are ignored, not used', () => {
 
 test('bad values throw', () => {
   const bad = {
-    ALLOWED_GUILD_IDS: '123',
+    GUILD_ID: '123',
     MINECRAFT_CHANNEL_ID: 'not-a-number',
     STAFF_LOG_CHANNEL_ID: '1234567890123456789012',
     BOT_MODE: 'both',
@@ -116,4 +115,9 @@ test('PLAYERLIST_CHANNEL_ID defaults to null, accepts a snowflake, rejects junk'
   assert.equal(load({ PLAYERLIST_CHANNEL_ID: '444444444444444444' }).playerlistChannelId, '444444444444444444')
   assert.throws(() => load({ PLAYERLIST_CHANNEL_ID: 'not-an-id' }), /PLAYERLIST_CHANNEL_ID/)
   assert.throws(() => load({ PLAYERLIST_CHANNEL_ID: '123' }), /PLAYERLIST_CHANNEL_ID/)
+})
+
+test('GUILD_ID is one server; a list or the old ALLOWED_GUILD_IDS is refused', () => {
+  assert.throws(() => load({ GUILD_ID: '111111111111111111,444444444444444444' }), /GUILD_ID takes one server id/)
+  assert.throws(() => load({ ALLOWED_GUILD_IDS: '111111111111111111' }), /replaced by GUILD_ID/)
 })
