@@ -149,6 +149,9 @@ Full spike instructions are in [spike/README.md](spike/README.md). The Mac paths
 ## What's not built yet
 
 - **`lib/realm/session.js`** (Mode A, the in-game observer) is a stub. It's built from S1 and S2 results.
-- **Member posts and screenshots in the feed.** `lib/feed/clubFeed.js` (`FEED_SOURCE=club-feed`) handles Realm Events only, the one kind S5a found. Posts and screenshots need a capture first: a test post rerun through S5a, or S5b.
+- **Member posts and screenshots in the feed.** `lib/feed/clubFeed.js` (`FEED_SOURCE=club-feed`) handles Realm Events only.
+  - The S5a rerun with a test screenshot showed that the club feed carries only a post's caption, with no image.
+  - Screenshots would need S5b (Minecraft's own Stories service).
+  - Howard decided on 2026-12-03 to leave the feed on Realm Events only. Don't build caption-only member posts or S5b unless he asks.
 
 Build them only from real spike captures written to `docs/spike-findings.md` and `test/fixtures/`, never from guesses about the Realms or Xbox APIs. When adding code, keep `npm test` passing and send every Discord message with `allowedMentions: NO_MENTIONS` (from `lib/discord/format.js`).
